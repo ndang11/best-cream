@@ -1412,7 +1412,7 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
 });
 
 // Update an existing menu item (sales can toggle stock; admin can edit everything)
-app.patch('/api/menu/:id', async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
+app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const item = menuItems.find((m) => m.id === itemId);
   if (!item) {
@@ -1579,6 +1579,17 @@ app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<Api
 
 app.get('/api/orders', async (req: Request, res: Response<ApiResponse<Order[]>>) => {
   const rawCustomerEmail = typeof req.query.customerEmail === 'string' ? req.query.customerEmail.trim().toLowerCase() : '';
+  if (!rawCustomerEmail) {
+    const { role } = await getRequesterRole(req);
+    if (role !== 'admin' && role !== 'sales' && role !== 'staff') {
+      return res.status(403).json({
+        success: false,
+        data: [],
+        message: 'Access Denied: Staff, sales, or administrator privileges required to list all orders.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
   let allOrders = [...orders];
   try {
     const { data: supaOrders } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
@@ -2213,7 +2224,7 @@ app.post('/api/admin/login', async (req: Request, res: Response) => {
   });
 });
 
-app.get('/api/users', (_req: Request, res: Response<ApiResponse<User[]>>) => {
+app.get('/api/users', requireAdmin, (_req: Request, res: Response<ApiResponse<User[]>>) => {
   res.json({
     success: true,
     data: users,

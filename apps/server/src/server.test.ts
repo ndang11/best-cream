@@ -63,6 +63,26 @@ test('Auth & RolesGuard block unauthenticated and spoofed x-user-role headers', 
   assert.equal(created.success, true);
   assert.equal(created.data.name, 'Test Gelato');
 
+  // Unauthenticated GET /api/users -> 403; admin -> 200
+  const unauthUsersRes = await fetch(`${baseUrl}/api/users`);
+  assert.equal(unauthUsersRes.status, 403);
+  const adminUsersRes = await fetch(`${baseUrl}/api/users`, {
+    headers: { Authorization: 'Bearer bestcream-admin-session-token' },
+  });
+  assert.equal(adminUsersRes.status, 200);
+
+  // Unauthenticated GET /api/orders (without customerEmail) -> 403
+  const unauthOrdersRes = await fetch(`${baseUrl}/api/orders`);
+  assert.equal(unauthOrdersRes.status, 403);
+
+  // Unauthenticated PATCH /api/menu/:id -> 403
+  const unauthPatchMenuRes = await fetch(`${baseUrl}/api/menu/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inStock: false }),
+  });
+  assert.equal(unauthPatchMenuRes.status, 403);
+
   // Cleanup created item
   const delRes = await fetch(`${baseUrl}/api/menu/${created.data.id}`, {
     method: 'DELETE',
