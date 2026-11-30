@@ -42,6 +42,7 @@ import LanguageSelector from '../components/LanguageSelector';
 interface AdminScreenProps {
   apiUrl: string;
   adminName: string;
+  authToken?: string;
   onLogout: () => void;
 }
 
@@ -686,12 +687,14 @@ interface ProductEditModalProps {
   onSave: (values: ProductFormValues, id?: string) => Promise<void>;
   saving: boolean;
   apiUrl: string;
+  authToken?: string;
 }
 
-function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl }: ProductEditModalProps) {
+function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, authToken }: ProductEditModalProps) {
   const { t } = useLanguage();
   const isEdit = !!item;
   const [uploadingImage, setUploadingImage] = useState(false);
+  const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken || 'bestcream-admin-session-token'}` };
 
   const [form, setForm] = useState<ProductFormValues>({
     name: '',
@@ -781,7 +784,7 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl }: Pr
 
       const res = await fetch(`${apiUrl}/api/admin/upload-image`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify({
           image: payload,
           filename: `${form.name || 'product'}.jpg`,
@@ -827,7 +830,7 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl }: Pr
 
       const res = await fetch(`${apiUrl}/api/admin/upload-image`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify({
           image: payload,
           filename: `${form.name || 'product'}.jpg`,
@@ -1777,7 +1780,10 @@ function OrderDetailsModal({
 
 // ─── Main AdminScreen ─────────────────────────────────────────────────────────
 
-export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreenProps) {
+export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: AdminScreenProps) {
+  // Always use the admin session token; fall back to the static one for offline/demo
+  const adminToken = authToken || 'bestcream-admin-session-token';
+  const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` };
   const { t, language } = useLanguage();
 
   // Tab state (default to overview dashboard)
@@ -1840,7 +1846,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchDailyMenus = useCallback(async () => {
     setDmLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/admin/daily-menu`);
+      const res = await fetch(`${apiUrl}/api/admin/daily-menu`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success) setDailyMenus(json.data);
     } catch (_) {}
@@ -1852,13 +1858,13 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     try {
       if (currentDailyMenu) {
         const res = await fetch(`${apiUrl}/api/admin/daily-menu/${currentDailyMenu.id}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu),
+          method: 'PUT', headers: adminHeaders, body: JSON.stringify(menu),
         });
         const json = await res.json();
         if (json.success) setDailyMenus((prev) => prev.map((m) => m.id === json.data.id ? json.data : m));
       } else {
         const res = await fetch(`${apiUrl}/api/admin/daily-menu`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(menu),
+          method: 'POST', headers: adminHeaders, body: JSON.stringify(menu),
         });
         const json = await res.json();
         if (json.success) setDailyMenus((prev) => [...prev, json.data]);
@@ -1879,7 +1885,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchPayments = useCallback(async () => {
     setPaymentsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/admin/payments`);
+      const res = await fetch(`${apiUrl}/api/admin/payments`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success) setPayments(json.data);
     } catch (_) {}
@@ -1911,7 +1917,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchCustomers = useCallback(async () => {
     setCustomersLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/admin/customers`);
+      const res = await fetch(`${apiUrl}/api/admin/customers`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setCustomers(json.data);
@@ -1955,7 +1961,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchSettings = useCallback(async () => {
     setSettingsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/settings`);
+      const res = await fetch(`${apiUrl}/api/settings`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && json.data) {
         setSettings(json.data);
@@ -1969,7 +1975,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     try {
       const res = await fetch(`${apiUrl}/api/admin/settings`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify(settings),
       });
       const json = await res.json();
@@ -2003,7 +2009,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
 
         const res = await fetch(`${apiUrl}/api/admin/upload-image`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders,
           body: JSON.stringify({ image: base64Data }),
         });
         const json = await res.json();
@@ -2026,7 +2032,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   // ── Fetch notifications ────────────────────────────────────────────────────
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/admin/notifications`);
+      const res = await fetch(`${apiUrl}/api/admin/notifications`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && json.data) {
         setNotifications(json.data.notifications || []);
@@ -2076,7 +2082,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     );
     setUnreadNotifCount((prev) => Math.max(0, prev - 1));
     try {
-      await fetch(`${apiUrl}/api/admin/notifications/${id}/read`, { method: 'PATCH' });
+      await fetch(`${apiUrl}/api/admin/notifications/${id}/read`, { method: 'PATCH', headers: adminHeaders });
     } catch {}
   };
 
@@ -2084,7 +2090,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     setUnreadNotifCount(0);
     try {
-      await fetch(`${apiUrl}/api/admin/notifications/mark-all-read`, { method: 'PATCH' });
+      await fetch(`${apiUrl}/api/admin/notifications/mark-all-read`, { method: 'PATCH', headers: adminHeaders });
     } catch {}
   };
 
@@ -2100,7 +2106,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchAnalytics = useCallback(async (period = chartPeriod, days = chartDays, silent = false) => {
     if (!silent) setAnalyticsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/admin/analytics?period=${period}&days=${days}`);
+      const res = await fetch(`${apiUrl}/api/admin/analytics?period=${period}&days=${days}`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && json.data) {
         setAnalytics(json.data);
@@ -2116,7 +2122,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchOrders = useCallback(async (silent = false) => {
     if (!silent) setOrdersLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/orders`);
+      const res = await fetch(`${apiUrl}/api/orders`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         const sorted = [...json.data].sort((a: Order, b: Order) => {
@@ -2152,7 +2158,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
   const fetchMenu = useCallback(async () => {
     setProductsLoading(true);
     try {
-      const res = await fetch(`${apiUrl}/api/menu`);
+      const res = await fetch(`${apiUrl}/api/menu`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setMenuItems(json.data);
@@ -2258,7 +2264,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
       try {
         const res = await fetch(`${apiUrl}/api/orders/${orderId}/status`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: adminHeaders,
           body: JSON.stringify({ status: newStatus, note }),
         });
         const json = await res.json();
@@ -2327,7 +2333,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
           onPress: async () => {
             setActionLoading(orderId);
             try {
-              await fetch(`${apiUrl}/api/orders/${orderId}`, { method: 'DELETE' });
+              await fetch(`${apiUrl}/api/orders/${orderId}`, { method: 'DELETE', headers: adminHeaders });
             } catch {}
             setOrders((prev) => prev.filter((o) => o.id !== orderId));
             setActionLoading(null);
@@ -2376,7 +2382,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
       const method = id ? 'PATCH' : 'POST';
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify(payload),
       });
       const json = await res.json();
@@ -2408,7 +2414,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     try {
       await fetch(`${apiUrl}/api/menu/${item.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify({ isActive: newActive }),
       });
     } catch {
@@ -2427,7 +2433,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     try {
       await fetch(`${apiUrl}/api/menu/${item.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify({ isArchived: newArchived }),
       });
       Alert.alert(
@@ -2460,7 +2466,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
           style: 'destructive',
           onPress: async () => {
             try {
-              await fetch(`${apiUrl}/api/menu/${id}`, { method: 'DELETE' });
+              await fetch(`${apiUrl}/api/menu/${id}`, { method: 'DELETE', headers: adminHeaders });
             } catch {}
             setMenuItems((prev) => prev.filter((m) => m.id !== id));
             Alert.alert('🗑️', t('adminProductDeleted'));
@@ -2480,7 +2486,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
     try {
       await fetch(`${apiUrl}/api/menu/${item.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify({ inStock: newStock }),
       });
     } catch {
@@ -3854,6 +3860,7 @@ export default function AdminScreen({ apiUrl, adminName, onLogout }: AdminScreen
         onSave={handleSaveProduct}
         saving={savingProduct}
         apiUrl={apiUrl}
+        authToken={adminToken}
       />
 
       {/* ══════════════════ QUICK NOTIFICATIONS MODAL ══════════════════ */}

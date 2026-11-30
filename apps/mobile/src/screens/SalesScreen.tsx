@@ -38,6 +38,7 @@ interface SalesScreenProps {
   apiUrl: string;
   salesName?: string;
   salesEmail?: string;
+  authToken?: string;
   onLogout: () => void;
 }
 
@@ -53,9 +54,11 @@ export default function SalesScreen({
   apiUrl,
   salesName = 'Sarah Mbarga (Sales)',
   salesEmail = 'sales@bestcream.com',
+  authToken,
   onLogout,
 }: SalesScreenProps) {
   const { t, language } = useLanguage();
+  const authTokenValue = authToken || 'bestcream-sales-session-token';
   const [activeTab, setActiveTab] = useState<SalesTab>('orders');
   const [orderFilter, setOrderFilter] = useState<OrderFilter>('all');
   const [orders, setOrders] = useState<Order[]>([]);
@@ -141,7 +144,7 @@ export default function SalesScreen({
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-role': 'sales',
+          Authorization: `Bearer ${authTokenValue}`,
         },
         body: JSON.stringify({ status: newStatus }),
       });
@@ -170,7 +173,7 @@ export default function SalesScreen({
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-role': 'sales',
+          Authorization: `Bearer ${authTokenValue}`,
         },
         body: JSON.stringify({ inStock: newStock }),
       });
@@ -244,7 +247,7 @@ export default function SalesScreen({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-user-role': 'sales',
+          Authorization: `Bearer ${authTokenValue}`,
         },
         body: JSON.stringify(newOrderPayload),
       });

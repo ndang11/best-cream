@@ -154,6 +154,7 @@ function MainApp() {
       <AdminScreen
         apiUrl={API_URL}
         adminName={userName}
+        authToken={authToken}
         onLogout={handleGlobalLogout}
       />
     );
@@ -184,6 +185,7 @@ function MainApp() {
         apiUrl={API_URL}
         salesName={userName}
         salesEmail={userEmail}
+        authToken={authToken}
         onLogout={handleGlobalLogout}
       />
     );
@@ -195,6 +197,7 @@ function MainApp() {
       <StaffScreen
         apiUrl={API_URL}
         staffName={userName}
+        authToken={authToken}
         onLogout={handleGlobalLogout}
       />
     );

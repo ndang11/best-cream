@@ -21,11 +21,13 @@ import type { Order } from '@best-cream/shared';
 interface StaffScreenProps {
   apiUrl: string;
   staffName?: string;
+  authToken?: string;
   onLogout: () => void;
 }
 
-export default function StaffScreen({ apiUrl, staffName = 'Staff Member', onLogout }: StaffScreenProps) {
+export default function StaffScreen({ apiUrl, staffName = 'Staff Member', authToken, onLogout }: StaffScreenProps) {
   const { t } = useLanguage();
+  const staffToken = authToken || 'bestcream-staff-session-token';
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -102,7 +104,10 @@ export default function StaffScreen({ apiUrl, staffName = 'Staff Member', onLogo
     try {
       await fetch(`${apiUrl}/api/orders/${orderId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
         body: JSON.stringify({ status: 'ready' }),
       });
       setOrders((prev) =>

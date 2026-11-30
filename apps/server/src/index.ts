@@ -812,13 +812,15 @@ async function getUserProfileAndRole(user: { id: string; email?: string; user_me
 const getRequesterRole = async (req: Request): Promise<{ role: UserRole; userId?: string; email?: string }> => {
   const authHeader = req.headers.authorization;
   const adminKey = req.headers['x-admin-key'];
-  const userRoleHeader = req.headers['x-user-role'] as UserRole;
 
   if (adminKey === 'bestcream-admin-session-token' || authHeader === 'Bearer bestcream-admin-session-token') {
     return { role: 'admin', userId: 'admin-1', email: 'admin@bestcream.com' };
   }
   if (authHeader === 'Bearer bestcream-sales-session-token') {
     return { role: 'sales', userId: 'sales-1', email: 'sales@bestcream.com' };
+  }
+  if (authHeader === 'Bearer bestcream-staff-session-token') {
+    return { role: 'staff', userId: 'staff-1', email: 'staff@bestcream.com' };
   }
 
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -832,10 +834,6 @@ const getRequesterRole = async (req: Request): Promise<{ role: UserRole; userId?
     } catch {
       // ignore
     }
-  }
-
-  if (userRoleHeader === 'admin' || userRoleHeader === 'sales' || userRoleHeader === 'staff') {
-    return { role: userRoleHeader };
   }
 
   return { role: 'customer' };
@@ -859,6 +857,18 @@ const requireSalesOrAdmin = async (req: Request, res: Response, next: () => void
     return res.status(403).json({
       success: false,
       message: 'Access Denied: Sales or Administrator privileges required.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  next();
+};
+
+const requireStaffOrAbove = async (req: Request, res: Response, next: () => void) => {
+  const { role } = await getRequesterRole(req);
+  if (role !== 'admin' && role !== 'sales' && role !== 'staff') {
+    return res.status(403).json({
+      success: false,
+      message: 'Access Denied: Staff, Sales, or Administrator privileges required.',
       timestamp: new Date().toISOString(),
     });
   }
@@ -1242,7 +1252,7 @@ app.patch('/api/menu/:id', async (req: Request, res: Response<ApiResponse<MenuIt
 });
 
 // Upload product image to Cloudinary (accepts base64 data URI, raw base64, or remote URL)
-app.post('/api/admin/upload-image', async (req: Request, res: Response<ApiResponse<{ url: string; publicId?: string }>>) => {
+app.post('/api/admin/upload-image', requireSalesOrAdmin, async (req: Request, res: Response<ApiResponse<{ url: string; publicId?: string }>>) => {
   try {
     const { image, imageUrl, base64, filename, folder } = req.body || {};
     let target = image || base64 || imageUrl;
@@ -1462,7 +1472,7 @@ const STATUS_MESSAGES: Record<OrderStatus, string> = {
 };
 
 // ── Universal Order Status Update ─────────────────────────────────────────────
-app.patch('/api/orders/:id/status', async (req: Request, res: Response<ApiResponse<Order>>) => {
+app.patch('/api/orders/:id/status', requireStaffOrAbove, async (req: Request, res: Response<ApiResponse<Order>>) => {
   const orderId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const { status, note } = req.body as { status: OrderStatus; note?: string };
 
@@ -1537,7 +1547,7 @@ app.patch('/api/orders/:id/status', async (req: Request, res: Response<ApiRespon
 });
 
 // Legacy endpoints (kept for backwards compatibility)
-app.patch('/api/orders/:id/approve', (req: Request, res: Response<ApiResponse<Order>>) => {
+app.patch('/api/orders/:id/approve', requireStaffOrAbove, (req: Request, res: Response<ApiResponse<Order>>) => {
   req.body = { status: 'accepted' };
   return app._router.handle(
     Object.assign(req, { url: `/api/orders/${req.params.id}/status`, method: 'PATCH' }),
@@ -1546,7 +1556,7 @@ app.patch('/api/orders/:id/approve', (req: Request, res: Response<ApiResponse<Or
   );
 });
 
-app.patch('/api/orders/:id/receive', (req: Request, res: Response<ApiResponse<Order>>) => {
+app.patch('/api/orders/:id/receive', requireStaffOrAbove, (req: Request, res: Response<ApiResponse<Order>>) => {
   const orderId = req.params.id;
   const order = orders.find((o) => o.id === orderId);
   if (!order) {
@@ -1591,7 +1601,7 @@ app.delete('/api/orders/:id', (req: Request, res: Response<ApiResponse<{ id: str
 });
 
 // ── Notifications Endpoints ────────────────────────────────────────────────
-app.get('/api/admin/notifications', (_req: Request, res: Response<ApiResponse<{ notifications: AdminNotification[]; unreadCount: number }>>) => {
+app.get('/api/admin/notifications', requireSalesOrAdmin, (_req: Request, res: Response<ApiResponse<{ notifications: AdminNotification[]; unreadCount: number }>>) => {
   const unreadCount = notifications.filter((n) => !n.read).length;
   res.json({
     success: true,
@@ -1603,7 +1613,7 @@ app.get('/api/admin/notifications', (_req: Request, res: Response<ApiResponse<{ 
   });
 });
 
-app.patch('/api/admin/notifications/:id/read', (req: Request, res: Response<ApiResponse<AdminNotification>>) => {
+app.patch('/api/admin/notifications/:id/read', requireSalesOrAdmin, (req: Request, res: Response<ApiResponse<AdminNotification>>) => {
   const notifId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const notif = notifications.find((n) => n.id === notifId);
   if (!notif) {
@@ -1623,7 +1633,7 @@ app.patch('/api/admin/notifications/:id/read', (req: Request, res: Response<ApiR
   });
 });
 
-app.patch('/api/admin/notifications/mark-all-read', (_req: Request, res: Response<ApiResponse<{ unreadCount: number }>>) => {
+app.patch('/api/admin/notifications/mark-all-read', requireSalesOrAdmin, (_req: Request, res: Response<ApiResponse<{ unreadCount: number }>>) => {
   notifications.forEach((n) => {
     n.read = true;
   });
@@ -1636,7 +1646,7 @@ app.patch('/api/admin/notifications/mark-all-read', (_req: Request, res: Respons
 });
 
 // ── Admin Analytics & Sales Dashboard Overview ─────────────────────────────
-app.get('/api/admin/analytics', async (req: Request, res: Response<ApiResponse<SalesAnalytics>>) => {
+app.get('/api/admin/analytics', requireSalesOrAdmin, async (req: Request, res: Response<ApiResponse<SalesAnalytics>>) => {
   const period = (req.query.period as 'daily' | 'weekly' | 'monthly') || 'daily';
   const customDays = req.query.days ? parseInt(req.query.days as string, 10) : undefined;
 
@@ -2089,9 +2099,9 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     // If Supabase connection fails or is offline, continue to local fallback
   }
 
-  // 3. Fallback to in-memory demo customers
-  const matchingUser = users.find((u) => u.email.toLowerCase() === cleanEmail);
-  if (matchingUser) {
+  // 3. Fallback to in-memory demo customers (require non-empty password)
+  const matchingUser = cleanPassword ? users.find((u) => u.email.toLowerCase() === cleanEmail) : undefined;
+  if (matchingUser && (cleanPassword === '1234' || cleanPassword === 'demo123' || cleanPassword === 'password')) {
     return res.json({
       success: true,
       data: {
@@ -2156,13 +2166,13 @@ function todayStr(): string {
 }
 
 // GET /api/admin/daily-menu — list all daily menus sorted by date desc
-app.get('/api/admin/daily-menu', (_req: Request, res: Response) => {
+app.get('/api/admin/daily-menu', requireSalesOrAdmin, (_req: Request, res: Response) => {
   const sorted = [...dailyMenus].sort((a, b) => b.date.localeCompare(a.date));
   return res.json({ success: true, data: sorted, timestamp: new Date().toISOString() });
 });
 
 // POST /api/admin/daily-menu — create a new daily menu (or replace existing for same date)
-app.post('/api/admin/daily-menu', (req: Request, res: Response) => {
+app.post('/api/admin/daily-menu', requireAdmin, (req: Request, res: Response) => {
   const { date, title, isPublished, items, availableFlavors, notes } = req.body;
   if (!date) return res.status(400).json({ success: false, message: 'date is required', timestamp: new Date().toISOString() });
 
@@ -2190,7 +2200,7 @@ app.post('/api/admin/daily-menu', (req: Request, res: Response) => {
 });
 
 // PUT /api/admin/daily-menu/:id — update a menu (publish/unpublish, modify items)
-app.put('/api/admin/daily-menu/:id', (req: Request, res: Response) => {
+app.put('/api/admin/daily-menu/:id', requireAdmin, (req: Request, res: Response) => {
   const idx = dailyMenus.findIndex((m) => m.id === req.params.id);
   if (idx < 0) return res.status(404).json({ success: false, message: 'Menu not found', timestamp: new Date().toISOString() });
 
@@ -2201,7 +2211,7 @@ app.put('/api/admin/daily-menu/:id', (req: Request, res: Response) => {
 });
 
 // DELETE /api/admin/daily-menu/:id
-app.delete('/api/admin/daily-menu/:id', (req: Request, res: Response) => {
+app.delete('/api/admin/daily-menu/:id', requireAdmin, (req: Request, res: Response) => {
   const idx = dailyMenus.findIndex((m) => m.id === req.params.id);
   if (idx < 0) return res.status(404).json({ success: false, message: 'Menu not found', timestamp: new Date().toISOString() });
   dailyMenus.splice(idx, 1);
@@ -2242,7 +2252,7 @@ app.get('/api/menu/daily', (_req: Request, res: Response) => {
 // PAYMENTS — derived from orders
 // ══════════════════════════════════════════════════════════════════════════════
 
-app.get('/api/admin/payments', async (_req: Request, res: Response) => {
+app.get('/api/admin/payments', requireSalesOrAdmin, async (_req: Request, res: Response) => {
   // Try Supabase first
   let sourceOrders: Order[] = [];
   try {
@@ -2290,7 +2300,7 @@ app.get('/api/admin/payments', async (_req: Request, res: Response) => {
 // CUSTOMERS — retrieve registered customers from Supabase + orders aggregation
 // ══════════════════════════════════════════════════════════════════════════════
 
-app.get('/api/admin/customers', async (_req: Request, res: Response) => {
+app.get('/api/admin/customers', requireSalesOrAdmin, async (_req: Request, res: Response) => {
   const customerMap = new Map<string, CustomerRecord>();
 
   // 1. Seed / in-memory users with role === 'customer'
