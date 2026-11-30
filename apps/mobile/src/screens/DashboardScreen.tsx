@@ -954,6 +954,14 @@ export default function DashboardScreen({
         userEmail={userEmail}
         userName={userName}
         onBack={() => setSelectedProductForDetails(null)}
+        onReviewSubmitted={(productId, newRating) => {
+          setMenuItems((prev) =>
+            prev.map((m) => (m.id === productId ? { ...m, rating: newRating } : m))
+          );
+          setSelectedProductForDetails((prev) =>
+            prev && prev.id === productId ? { ...prev, rating: newRating } : prev
+          );
+        }}
         onAddToCart={(customizedItem: CustomizedOrderItem) => {
           setCart((prev) => {
             const existing = prev.find(

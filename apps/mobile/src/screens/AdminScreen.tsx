@@ -32,7 +32,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import tw from '../theme/tailwind';
 import { COLORS } from '../theme/colors';
-import { Order, OrderStatus, MenuItem, SalesAnalytics, SalesStatistics, SalesChartDataPoint, AdminNotification, DailyMenu, DailyMenuItemOverride, PaymentTransaction, CustomerRecord, BusinessSettings } from '@best-cream/shared';
+import { Order, OrderStatus, MenuItem, ProductReview, SalesAnalytics, SalesStatistics, SalesChartDataPoint, AdminNotification, DailyMenu, DailyMenuItemOverride, PaymentTransaction, CustomerRecord, BusinessSettings } from '@best-cream/shared';
 import YaoundeMapView from '../components/YaoundeMapView';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from '../components/LanguageSelector';
@@ -1819,6 +1819,52 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
+
+  // Reviews moderation state
+  const [reviewsModalVisible, setReviewsModalVisible] = useState(false);
+  const [allReviews, setAllReviews] = useState<(ProductReview & { productName?: string })[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+
+  const fetchAllReviews = useCallback(async () => {
+    setReviewsLoading(true);
+    try {
+      const res = await fetch(`${apiUrl}/api/reviews`, { headers: adminHeaders });
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        setAllReviews(json.data);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [apiUrl, adminToken]);
+
+  const handleDeleteReview = (reviewId: string) => {
+    Alert.alert('Delete Review', 'Remove this customer review permanently?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await fetch(`${apiUrl}/api/reviews/${reviewId}`, {
+              method: 'DELETE',
+              headers: adminHeaders,
+            });
+            const json = await res.json();
+            if (json.success) {
+              setAllReviews((prev) => prev.filter((r) => r.id !== reviewId));
+            } else {
+              Alert.alert('Error', json.message || 'Could not delete review.');
+            }
+          } catch {
+            Alert.alert('Connection Error', 'Failed to delete review.');
+          }
+        },
+      },
+    ]);
+  };
 
   // Notifications state
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
@@ -3691,16 +3737,29 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                 {t('adminMenuSubtitle')}
               </Text>
             </View>
-            <TouchableOpacity
-              style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-3.5 py-2 rounded-xl shadow-sm`}
-              onPress={openCreateModal}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="add" size={16} color={COLORS.chocolateBrown} />
-              <Text style={tw`text-xs font-black text-chocolateBrown`}>
-                {t('adminAddProduct')}
-              </Text>
-            </TouchableOpacity>
+            <View style={tw`flex-row items-center gap-2`}>
+              <TouchableOpacity
+                style={tw`flex-row items-center gap-1 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl`}
+                onPress={() => {
+                  fetchAllReviews();
+                  setReviewsModalVisible(true);
+                }}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="star" size={14} color="#F59E0B" />
+                <Text style={tw`text-xs font-black text-amber-900`}>Reviews</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-3.5 py-2 rounded-xl shadow-sm`}
+                onPress={openCreateModal}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="add" size={16} color={COLORS.chocolateBrown} />
+                <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                  {t('adminAddProduct')}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Search bar */}
@@ -3851,6 +3910,78 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
           )}
         </>
       )}
+
+      {/* ══════════════════ CUSTOMER REVIEWS MODAL ══════════════════ */}
+      <Modal
+        visible={reviewsModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReviewsModalVisible(false)}
+      >
+        <View style={tw`flex-1 bg-black/50 justify-end`}>
+          <View style={tw`bg-white rounded-t-3xl max-h-[85%] border-t border-vanillaCreamDark shadow-2xl pb-8`}>
+            <View style={tw`flex-row items-center justify-between px-5 py-4 border-b border-vanillaCreamDark`}>
+              <View style={tw`flex-row items-center gap-2`}>
+                <Ionicons name="star" size={18} color="#F59E0B" />
+                <Text style={tw`text-base font-black text-chocolateBrown`}>
+                  Customer Reviews ({allReviews.length})
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setReviewsModalVisible(false)}>
+                <Ionicons name="close" size={22} color={COLORS.chocolateBrown} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={tw`px-5 pt-3`} showsVerticalScrollIndicator={false}>
+              {reviewsLoading ? (
+                <View style={tw`py-12 items-center`}>
+                  <ActivityIndicator size="large" color={COLORS.strawberryPink} />
+                </View>
+              ) : allReviews.length === 0 ? (
+                <View style={tw`py-12 items-center`}>
+                  <Ionicons name="chatbubble-ellipses-outline" size={36} color={COLORS.chocolateBrownMuted} />
+                  <Text style={tw`text-sm font-bold text-chocolateBrownMuted mt-2`}>
+                    No customer reviews yet.
+                  </Text>
+                </View>
+              ) : (
+                allReviews.map((rev) => (
+                  <View
+                    key={rev.id}
+                    style={tw`bg-vanillaCream rounded-2xl p-3.5 mb-3 border border-vanillaCreamDark`}
+                  >
+                    <View style={tw`flex-row items-center justify-between mb-1`}>
+                      <Text style={tw`text-xs font-black text-chocolateBrown flex-1`} numberOfLines={1}>
+                        {rev.productName || `Product #${rev.productId}`}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteReview(rev.id)}
+                        style={tw`p-1 rounded-lg bg-red-50 border border-red-200`}
+                      >
+                        <Ionicons name="trash-outline" size={14} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={tw`flex-row items-center gap-1 mb-1.5`}>
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <Ionicons
+                          key={s}
+                          name={s <= rev.rating ? 'star' : 'star-outline'}
+                          size={12}
+                          color="#F59E0B"
+                        />
+                      ))}
+                      <Text style={tw`text-[11px] font-bold text-chocolateBrownMuted ml-1`}>
+                        by {rev.userName}
+                      </Text>
+                    </View>
+                    <Text style={tw`text-xs text-chocolateBrownLight leading-4`}>{rev.comment}</Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ══════════════════ PRODUCT EDIT / CREATE MODAL ══════════════════ */}
       <ProductEditModal

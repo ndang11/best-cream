@@ -38,6 +38,7 @@ interface ProductDetailsScreenProps {
   product: MenuItem;
   onBack: () => void;
   onAddToCart: (customizedItem: CustomizedOrderItem) => void;
+  onReviewSubmitted?: (productId: string, newRating: number, totalReviews: number) => void;
   apiUrl?: string;
   userEmail?: string;
   userName?: string;
@@ -91,6 +92,7 @@ export default function ProductDetailsScreen({
   product,
   onBack,
   onAddToCart,
+  onReviewSubmitted,
   apiUrl,
   userEmail = 'customer@bestcream.com',
   userName = 'Customer',
@@ -235,9 +237,13 @@ export default function ProductDetailsScreen({
       });
       const json = await res.json();
       if (json.success && json.data) {
-        setReviews((prev) => [json.data, ...prev]);
-        if (json.averageRating) setAverageRating(json.averageRating);
-        if (json.totalReviews !== undefined) setTotalReviews(json.totalReviews);
+        const updated = [json.data, ...reviews];
+        setReviews(updated);
+        const nextAvg = json.averageRating || Number((updated.reduce((s, r) => s + r.rating, 0) / updated.length).toFixed(1));
+        const nextTotal = json.totalReviews !== undefined ? json.totalReviews : updated.length;
+        setAverageRating(nextAvg);
+        setTotalReviews(nextTotal);
+        onReviewSubmitted?.(product.id, nextAvg, nextTotal);
         setNewComment('');
         setShowReviewModal(false);
         Alert.alert('Review Posted 🎉', 'Thank you! Your feedback helps us serve the best treats.');

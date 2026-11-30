@@ -956,22 +956,37 @@ app.patch('/api/toppings/:id/toggle', requireSalesOrAdmin, (req: Request, res: R
 });
 
 // ─── Favorites Endpoints ──────────────────────────────────────────────────────
-app.get('/api/favorites', (req: Request, res: Response) => {
+app.get('/api/favorites', async (req: Request, res: Response) => {
   const userEmail = (req.query.userEmail as string || 'customer@bestcream.com').toLowerCase().trim();
   const set = liveFavorites.get(userEmail) || new Set<string>();
+  try {
+    const { data: supaFavs, error } = await supabase
+      .from('favorites')
+      .select('product_id')
+      .eq('user_email', userEmail);
+    if (!error && supaFavs) {
+      supaFavs.forEach((f: any) => set.add(String(f.product_id)));
+      liveFavorites.set(userEmail, set);
+    }
+  } catch {
+    // Graceful fallback to in-memory liveFavorites
+  }
+  const list = Array.from(set);
   res.json({
     success: true,
-    data: Array.from(set),
+    data: list,
+    favorites: list,
     timestamp: new Date().toISOString(),
   });
 });
 
-app.post('/api/favorites/toggle', (req: Request, res: Response) => {
+app.post('/api/favorites/toggle', async (req: Request, res: Response) => {
   const { userEmail, productId } = req.body || {};
   if (!productId) {
     return res.status(400).json({ success: false, message: 'productId is required' });
   }
   const cleanEmail = (userEmail || 'customer@bestcream.com').toLowerCase().trim();
+  const pid = String(productId);
   let set = liveFavorites.get(cleanEmail);
   if (!set) {
     set = new Set<string>();
@@ -979,30 +994,109 @@ app.post('/api/favorites/toggle', (req: Request, res: Response) => {
   }
 
   let isFavorite = false;
-  if (set.has(String(productId))) {
-    set.delete(String(productId));
+  if (set.has(pid)) {
+    set.delete(pid);
     isFavorite = false;
+    try {
+      await supabase.from('favorites').delete().eq('user_email', cleanEmail).eq('product_id', pid);
+    } catch {}
   } else {
-    set.add(String(productId));
+    set.add(pid);
     isFavorite = true;
+    try {
+      await supabase.from('favorites').upsert({ user_email: cleanEmail, product_id: pid });
+    } catch {}
   }
 
+  const list = Array.from(set);
   res.json({
     success: true,
     isFavorite,
-    favorites: Array.from(set),
+    data: list,
+    favorites: list,
     message: isFavorite ? 'Added to favorites' : 'Removed from favorites',
     timestamp: new Date().toISOString(),
   });
 });
 
 // ─── Product Reviews Endpoints ────────────────────────────────────────────────
-app.get('/api/products/:id/reviews', (req: Request, res: Response) => {
-  const { id } = req.params;
-  const productReviews = liveReviews.filter((r) => r.productId === String(id));
+const recalcProductRating = (productId: string) => {
+  const productReviews = liveReviews.filter((r) => r.productId === productId);
   const avg = productReviews.length
     ? Number((productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length).toFixed(1))
     : 5.0;
+  const menuItem = menuItems.find((m) => m.id === productId);
+  if (menuItem && productReviews.length > 0) {
+    menuItem.rating = avg;
+  }
+  return { productReviews, avg };
+};
+
+app.get('/api/reviews', (_req: Request, res: Response) => {
+  const enriched = liveReviews.map((rev) => {
+    const prod = menuItems.find((m) => m.id === rev.productId);
+    return {
+      ...rev,
+      productName: prod?.name || `Product #${rev.productId}`,
+    };
+  });
+  res.json({
+    success: true,
+    data: enriched,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.delete('/api/reviews/:id', requireAdmin, async (req: Request, res: Response) => {
+  const reviewId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const idx = liveReviews.findIndex((r) => r.id === reviewId);
+  if (idx === -1) {
+    return res.status(404).json({
+      success: false,
+      message: 'Review not found',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  const removed = liveReviews.splice(idx, 1)[0];
+  try {
+    await supabase.from('product_reviews').delete().eq('id', reviewId);
+  } catch {}
+  recalcProductRating(removed.productId);
+  res.json({
+    success: true,
+    data: { id: removed.id },
+    message: 'Review deleted',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/api/products/:id/reviews', async (req: Request, res: Response) => {
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  try {
+    const { data: supaReviews, error } = await supabase
+      .from('product_reviews')
+      .select('*')
+      .eq('product_id', String(id))
+      .order('created_at', { ascending: false });
+    if (!error && supaReviews && supaReviews.length > 0) {
+      supaReviews.forEach((row: any) => {
+        if (!liveReviews.some((r) => r.id === row.id)) {
+          liveReviews.push({
+            id: row.id,
+            productId: String(row.product_id),
+            userName: row.user_name,
+            rating: Number(row.rating),
+            comment: row.comment,
+            createdAt: row.created_at,
+          });
+        }
+      });
+    }
+  } catch {
+    // Graceful fallback
+  }
+
+  const { productReviews, avg } = recalcProductRating(String(id));
 
   res.json({
     success: true,
