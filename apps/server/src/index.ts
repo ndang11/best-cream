@@ -2840,8 +2840,10 @@ app.put('/api/admin/settings', requireAdmin, async (req: Request, res: Response)
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-server.listen(PORT, () => {
-  console.log(`🍦 Best Cream API & Socket.IO running on http://localhost:${PORT}`);
-});
+if (process.env.NODE_ENV !== 'test') {
+  server.listen(PORT, () => {
+    console.log(`🍦 Best Cream API & Socket.IO running on http://localhost:${PORT}`);
+  });
+}
 
 export { app, server, io };
