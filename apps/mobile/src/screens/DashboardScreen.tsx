@@ -794,6 +794,23 @@ export default function DashboardScreen({
   // Place Order with MTN MoMo / Orange Money
   const handlePlaceOrder = async () => {
     if (totalCartCount === 0) return;
+
+    if (orderType === 'delivery' && businessSettings.isDeliveryAvailable === false) {
+      Alert.alert('Delivery Unavailable', 'Store delivery is currently paused. Please choose Store Pickup instead.');
+      return;
+    }
+    if (orderType === 'pickup' && businessSettings.isPickupAvailable === false) {
+      Alert.alert('Pickup Unavailable', 'Store pickup is currently paused. Please choose Delivery instead.');
+      return;
+    }
+    if (businessSettings.minOrderAmount > 0 && totalCartPrice < businessSettings.minOrderAmount) {
+      Alert.alert(
+        'Minimum Order Required',
+        `Minimum order is ${businessSettings.minOrderAmount.toLocaleString()} XAF. Please add ${(businessSettings.minOrderAmount - totalCartPrice).toLocaleString()} XAF more to checkout.`
+      );
+      return;
+    }
+
     setPlacingOrder(true);
 
     const deliveryFee = orderType === 'pickup' ? 0 : (locationResult?.tier.fee ?? 0);
@@ -1008,16 +1025,32 @@ export default function DashboardScreen({
           {/* 2. Notification Button */}
           <TouchableOpacity
             style={tw`w-10 h-10 rounded-2xl bg-surfaceBright items-center justify-center border border-borderSubtle shadow-sm relative`}
-            onPress={() =>
-              Alert.alert(
-                '🔔 Notifications',
-                '✨ 20% off on all Pancake Combos today!\n📱 Instant MTN MoMo & Orange Money payments active.'
-              )
-            }
+            onPress={() => {
+              const activeOrders = orders.filter((o) =>
+                ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)
+              );
+              const dealsCount = menuItems.filter(
+                (m) => (m.isSpecialOffer || m.category === 'special-offer') && m.isActive !== false && m.isArchived !== true
+              ).length;
+              const lines: string[] = [];
+              activeOrders.slice(0, 3).forEach((o) => {
+                lines.push(`• Order ${o.id}: ${o.status.replace(/-/g, ' ').toUpperCase()}`);
+              });
+              if (dealsCount > 0) {
+                lines.push(`✨ ${dealsCount} special offer${dealsCount > 1 ? 's' : ''} available today!`);
+              }
+              if (lines.length === 0) {
+                lines.push('No active order updates right now. Browse the menu to place an order!');
+              }
+              Alert.alert('🔔 Notifications', lines.join('\n'));
+            }}
             activeOpacity={0.8}
           >
             <Ionicons name="notifications-outline" size={19} color={COLORS.chocolateBrown} />
-            <View style={tw`absolute top-2 right-2 w-2 h-2 rounded-full bg-strawberryPink`} />
+            {(orders.some((o) => ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)) ||
+              menuItems.some((m) => m.isSpecialOffer && m.isActive !== false)) && (
+              <View style={tw`absolute top-2 right-2 w-2 h-2 rounded-full bg-strawberryPink`} />
+            )}
           </TouchableOpacity>
 
           {/* 3. Profile Button */}
@@ -2267,59 +2300,104 @@ export default function DashboardScreen({
         >
           <Text style={tw`text-xl font-black text-chocolateBrown`}>Special Offers 🌟</Text>
           <Text style={tw`text-xs text-chocolateBrownLight mt-0.5 mb-4`}>
-            Handcrafted sweets on promotional discounts
+            Handcrafted sweets on promotional offers
           </Text>
 
-          {/* Deal 1 */}
-          <View style={tw`bg-butterYellowLight rounded-3xl p-4 mb-4 border border-butterYellow shadow-sm`}>
-            <View style={tw`flex-row justify-between items-center mb-2`}>
-              <View style={tw`flex-row items-center gap-1 bg-butterYellow px-2.5 py-1 rounded-xl`}>
-                <Ionicons name="flame" size={14} color={COLORS.chocolateBrown} />
-                <Text style={tw`text-xs font-black text-chocolateBrown`}>HOT OFFER</Text>
-              </View>
-              <Text style={tw`text-base font-black text-chocolateBrown`}>50% OFF</Text>
-            </View>
-            <Text style={tw`text-lg font-black text-chocolateBrown mb-1`}>
-              Pancake Syrup Combo
-            </Text>
-            <Text style={tw`text-xs text-chocolateBrownLight leading-4 mb-3`}>
-              Buy any 2 artisanal ice cream scoops and get warm chocolate pancake syrup for half the price!
-            </Text>
-            <TouchableOpacity
-              style={tw`flex-row items-center self-start gap-1.5 bg-white px-3.5 py-2 rounded-xl shadow-sm`}
-              onPress={() => {
-                setActiveTab('menu');
-                setSelectedCategory('combo');
-              }}
-            >
-              <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>Order Combo Now</Text>
-              <Feather name="arrow-right" size={14} color={COLORS.chocolateBrown} />
-            </TouchableOpacity>
-          </View>
+          {(() => {
+            const specialItems = menuItems.filter(
+              (m) =>
+                (m.isSpecialOffer || m.category === 'special-offer') &&
+                m.isActive !== false &&
+                m.isArchived !== true
+            );
 
-          {/* Deal 2 */}
-          <View style={tw`bg-strawberryPinkLight rounded-3xl p-4 mb-4 border border-strawberryPink/30 shadow-sm`}>
-            <View style={tw`flex-row justify-between items-center mb-2`}>
-              <View style={tw`flex-row items-center gap-1 bg-strawberryPink px-2.5 py-1 rounded-xl`}>
-                <Ionicons name="gift" size={14} color={COLORS.chocolateBrown} />
-                <Text style={tw`text-xs font-black text-chocolateBrown`}>WELCOME BONUS</Text>
-              </View>
-              <Text style={tw`text-base font-black text-chocolateBrown`}>10% OFF</Text>
-            </View>
-            <Text style={tw`text-lg font-black text-chocolateBrown mb-1`}>
-              First Mobile Money Payment
-            </Text>
-            <Text style={tw`text-xs text-chocolateBrownLight leading-4 mb-3`}>
-              Pay with MTN Mobile Money or Orange Money to automatically enjoy 10% cash discount on checkout.
-            </Text>
-            <TouchableOpacity
-              style={tw`flex-row items-center self-start gap-1.5 bg-white px-3.5 py-2 rounded-xl shadow-sm`}
-              onPress={() => setActiveTab('menu')}
-            >
-              <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>Explore Treats</Text>
-              <Feather name="arrow-right" size={14} color={COLORS.chocolateBrown} />
-            </TouchableOpacity>
-          </View>
+            if (specialItems.length === 0) {
+              return (
+                <View style={tw`bg-white rounded-3xl p-6 items-center border border-borderSubtle shadow-sm`}>
+                  <Text style={tw`text-3xl mb-2`}>🍨</Text>
+                  <Text style={tw`text-sm font-black text-chocolateBrown`}>No Special Offers Right Now</Text>
+                  <Text style={tw`text-xs text-chocolateBrownMuted text-center mt-1 mb-4`}>
+                    Check back soon or explore our full ice cream & pancake menu!
+                  </Text>
+                  <TouchableOpacity
+                    style={tw`bg-strawberryPink px-4 py-2.5 rounded-xl`}
+                    onPress={() => setActiveTab('menu')}
+                  >
+                    <Text style={tw`text-xs font-black text-white`}>Browse Full Menu</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            }
+
+            return specialItems.map((deal, idx) => {
+              const isYellow = idx % 2 === 0;
+              return (
+                <TouchableOpacity
+                  key={deal.id}
+                  activeOpacity={0.9}
+                  onPress={() => setSelectedProductForDetails(deal)}
+                  style={[
+                    tw`rounded-3xl p-4 mb-4 border shadow-sm`,
+                    isYellow
+                      ? tw`bg-butterYellowLight border-butterYellow`
+                      : tw`bg-strawberryPinkLight border-strawberryPink/30`,
+                  ]}
+                >
+                  <View style={tw`flex-row justify-between items-center mb-2`}>
+                    <View
+                      style={[
+                        tw`flex-row items-center gap-1 px-2.5 py-1 rounded-xl`,
+                        isYellow ? tw`bg-butterYellow` : tw`bg-strawberryPink`,
+                      ]}
+                    >
+                      <Ionicons
+                        name={isYellow ? 'flame' : 'gift'}
+                        size={14}
+                        color={isYellow ? COLORS.chocolateBrown : COLORS.white}
+                      />
+                      <Text
+                        style={[
+                          tw`text-xs font-black uppercase`,
+                          isYellow ? tw`text-chocolateBrown` : tw`text-white`,
+                        ]}
+                      >
+                        {deal.offerTag || 'SPECIAL OFFER'}
+                      </Text>
+                    </View>
+                    <Text style={tw`text-base font-black text-chocolateBrown`}>
+                      {deal.price.toLocaleString()} XAF
+                    </Text>
+                  </View>
+
+                  <Text style={tw`text-lg font-black text-chocolateBrown mb-1`}>{deal.name}</Text>
+                  <Text style={tw`text-xs text-chocolateBrownLight leading-4 mb-3`}>
+                    {deal.description || deal.flavor}
+                  </Text>
+
+                  <View style={tw`flex-row items-center justify-between`}>
+                    <TouchableOpacity
+                      style={tw`flex-row items-center gap-1.5 bg-white px-3.5 py-2 rounded-xl shadow-sm`}
+                      onPress={() => setSelectedProductForDetails(deal)}
+                    >
+                      <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>
+                        {deal.inStock ? 'Customize & Order' : 'Sold Out'}
+                      </Text>
+                      <Feather name="arrow-right" size={14} color={COLORS.chocolateBrown} />
+                    </TouchableOpacity>
+
+                    {deal.rating !== undefined && (
+                      <View style={tw`flex-row items-center gap-1 bg-white/80 px-2.5 py-1 rounded-xl`}>
+                        <Ionicons name="star" size={12} color="#F59E0B" />
+                        <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                          {deal.rating.toFixed(1)}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            });
+          })()}
         </ScrollView>
       )}
 
@@ -2933,7 +3011,9 @@ export default function DashboardScreen({
                           orderType === 'delivery'
                             ? tw`bg-strawberryPinkLight border-strawberryPink`
                             : tw`bg-surfaceBright border-borderSubtle`,
+                          businessSettings.isDeliveryAvailable === false && tw`opacity-50`,
                         ]}
+                        disabled={businessSettings.isDeliveryAvailable === false}
                         onPress={() => setOrderType('delivery')}
                         activeOpacity={0.8}
                       >
@@ -2942,7 +3022,7 @@ export default function DashboardScreen({
                           tw`text-xs font-bold`,
                           orderType === 'delivery' ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
                         ]}>
-                          {t('orderTypeDelivery')}
+                          {t('orderTypeDelivery')}{businessSettings.isDeliveryAvailable === false ? ' (Off)' : ''}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -2951,7 +3031,9 @@ export default function DashboardScreen({
                           orderType === 'pickup'
                             ? tw`bg-strawberryPinkLight border-strawberryPink`
                             : tw`bg-surfaceBright border-borderSubtle`,
+                          businessSettings.isPickupAvailable === false && tw`opacity-50`,
                         ]}
+                        disabled={businessSettings.isPickupAvailable === false}
                         onPress={() => setOrderType('pickup')}
                         activeOpacity={0.8}
                       >
@@ -2960,7 +3042,7 @@ export default function DashboardScreen({
                           tw`text-xs font-bold`,
                           orderType === 'pickup' ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
                         ]}>
-                          {t('orderTypePickup')}
+                          {t('orderTypePickup')}{businessSettings.isPickupAvailable === false ? ' (Off)' : ''}
                         </Text>
                       </TouchableOpacity>
                     </View>
