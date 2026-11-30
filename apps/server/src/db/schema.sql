@@ -84,3 +84,39 @@ UPDATE public.profiles
 SET role = 'sales'
 WHERE email IN ('sales@bestcream.com', 'staff@bestcream.com');
 
+-- 8. Menu Items table
+CREATE TABLE IF NOT EXISTS public.menu_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  flavor TEXT,
+  description TEXT,
+  price NUMERIC NOT NULL,
+  in_stock BOOLEAN NOT NULL DEFAULT TRUE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+  rating NUMERIC DEFAULT 5.0,
+  image_url TEXT,
+  is_special_offer BOOLEAN NOT NULL DEFAULT FALSE,
+  offer_tag TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. Product Reviews table
+CREATE TABLE IF NOT EXISTS public.product_reviews (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 10. Customer Favorites table
+CREATE TABLE IF NOT EXISTS public.favorites (
+  user_email TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_email, product_id)
+);
+

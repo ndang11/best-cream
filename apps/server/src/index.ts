@@ -875,7 +875,34 @@ const requireStaffOrAbove = async (req: Request, res: Response, next: () => void
   next();
 };
 
-app.get('/api/menu', (_req: Request, res: Response<ApiResponse<MenuItem[]>>) => {
+app.get('/api/menu', async (_req: Request, res: Response<ApiResponse<MenuItem[]>>) => {
+  try {
+    const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
+    if (!error && supaMenu && supaMenu.length > 0) {
+      const merged = new Map<string, MenuItem>();
+      menuItems.forEach((m) => merged.set(m.id, m));
+      supaMenu.forEach((row: any) => {
+        merged.set(String(row.id), {
+          id: String(row.id),
+          name: row.name,
+          category: row.category,
+          flavor: row.flavor || row.name,
+          description: row.description || undefined,
+          price: Number(row.price),
+          inStock: row.in_stock ?? true,
+          rating: row.rating !== undefined ? Number(row.rating) : 5.0,
+          imageUrl: row.image_url || undefined,
+          isSpecialOffer: row.is_special_offer ?? false,
+          offerTag: row.offer_tag || undefined,
+          isActive: row.is_active ?? true,
+          isArchived: row.is_archived ?? false,
+        });
+      });
+      menuItems.splice(0, menuItems.length, ...Array.from(merged.values()));
+    }
+  } catch {
+    // Graceful fallback to in-memory menuItems
+  }
   res.json({
     success: true,
     data: menuItems,
@@ -972,7 +999,7 @@ app.get('/api/products/:id/reviews', (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/products/:id/reviews', (req: Request, res: Response) => {
+app.post('/api/products/:id/reviews', async (req: Request, res: Response) => {
   const { id } = req.params;
   const { userName, rating, comment } = req.body || {};
 
@@ -995,6 +1022,19 @@ app.post('/api/products/:id/reviews', (req: Request, res: Response) => {
   };
 
   liveReviews.unshift(newReview);
+
+  try {
+    await supabase.from('product_reviews').insert({
+      id: newReview.id,
+      product_id: newReview.productId,
+      user_name: newReview.userName,
+      rating: newReview.rating,
+      comment: newReview.comment,
+      created_at: newReview.createdAt,
+    });
+  } catch {
+    // Graceful fallback
+  }
 
   // Recalculate average and update menu item rating
   const productReviews = liveReviews.filter((r) => r.productId === String(id));
@@ -1172,7 +1212,7 @@ app.put('/api/profile', async (req: Request, res: Response) => {
 });
 
 // Create a new menu item (admin only)
-app.post('/api/menu', requireAdmin, (req: Request, res: Response<ApiResponse<MenuItem>>) => {
+app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
   const { name, category, flavor, description, price, imageUrl, rating, isSpecialOffer, offerTag, isActive, isArchived } = req.body;
   if (!name || !category || !flavor || price === undefined) {
     return res.status(400).json({
@@ -1198,6 +1238,25 @@ app.post('/api/menu', requireAdmin, (req: Request, res: Response<ApiResponse<Men
     offerTag: offerTag || undefined,
   };
   menuItems.push(newItem);
+  try {
+    await supabase.from('menu_items').upsert({
+      id: newItem.id,
+      name: newItem.name,
+      category: newItem.category,
+      flavor: newItem.flavor,
+      description: newItem.description,
+      price: newItem.price,
+      in_stock: newItem.inStock,
+      is_active: newItem.isActive,
+      is_archived: newItem.isArchived,
+      rating: newItem.rating,
+      image_url: newItem.imageUrl,
+      is_special_offer: newItem.isSpecialOffer,
+      offer_tag: newItem.offerTag,
+    });
+  } catch {
+    // Graceful fallback
+  }
   res.json({
     success: true,
     data: newItem,
@@ -1243,6 +1302,27 @@ app.patch('/api/menu/:id', async (req: Request, res: Response<ApiResponse<MenuIt
   if (rating !== undefined) item.rating = rating !== null ? Number(rating) : undefined;
   if (isSpecialOffer !== undefined) item.isSpecialOffer = !!isSpecialOffer;
   if (offerTag !== undefined) item.offerTag = offerTag || undefined;
+
+  try {
+    await supabase.from('menu_items').upsert({
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      flavor: item.flavor,
+      description: item.description,
+      price: item.price,
+      in_stock: item.inStock,
+      is_active: item.isActive ?? true,
+      is_archived: item.isArchived ?? false,
+      rating: item.rating,
+      image_url: item.imageUrl,
+      is_special_offer: item.isSpecialOffer ?? false,
+      offer_tag: item.offerTag,
+    });
+  } catch {
+    // Graceful fallback
+  }
+
   res.json({
     success: true,
     data: item,
@@ -1326,7 +1406,7 @@ app.post('/api/admin/upload-image', requireSalesOrAdmin, async (req: Request, re
 });
 
 // Delete a menu item (admin only)
-app.delete('/api/menu/:id', requireAdmin, (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
+app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const index = menuItems.findIndex((m) => m.id === itemId);
   if (index === -1) {
@@ -1338,6 +1418,11 @@ app.delete('/api/menu/:id', requireAdmin, (req: Request, res: Response<ApiRespon
     });
   }
   menuItems.splice(index, 1);
+  try {
+    await supabase.from('menu_items').delete().eq('id', itemId);
+  } catch {
+    // Graceful fallback
+  }
   res.json({
     success: true,
     data: { id: itemId },
@@ -2382,6 +2467,7 @@ app.get('/api/admin/customers', requireSalesOrAdmin, async (_req: Request, res: 
         paymentMethod: row.payment_method || 'mtn-momo',
         phoneNumber: row.phone_number || '',
         customerName: row.customer_name || 'Customer',
+        customerEmail: row.customer_email || row.customerEmail,
         status: row.status || 'pending',
         createdAt: row.created_at || new Date().toISOString(),
         deliveryAddress: row.delivery_address,
@@ -2392,19 +2478,24 @@ app.get('/api/admin/customers', requireSalesOrAdmin, async (_req: Request, res: 
     allOrders = [...orders];
   }
 
-  // Cross-reference orders with customers
+  // Cross-reference orders with customers (prefer customerEmail, then phone, then name)
   allOrders.forEach((ord) => {
+    const emailKey = (ord.customerEmail || '').toLowerCase().trim();
     const nameKey = (ord.customerName || '').toLowerCase().trim();
     let match = Array.from(customerMap.values()).find(
-      (c) => c.name.toLowerCase().trim() === nameKey || (ord.phoneNumber && c.phone === ord.phoneNumber)
+      (c) =>
+        (emailKey && c.email.toLowerCase().trim() === emailKey) ||
+        (ord.phoneNumber && c.phone === ord.phoneNumber) ||
+        (nameKey && c.name.toLowerCase().trim() === nameKey)
     );
 
-    if (!match && ord.customerName) {
+    if (!match && (ord.customerName || emailKey)) {
       const synthId = `cust-${ord.id}`;
+      const displayName = ord.customerName || emailKey.split('@')[0] || 'Customer';
       match = {
         id: synthId,
-        name: ord.customerName,
-        email: `${ord.customerName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@gmail.com`,
+        name: displayName,
+        email: emailKey || `${displayName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@bestcream.local`,
         phone: ord.phoneNumber || '+237 670 000 000',
         role: 'customer',
         ordersCount: 0,
