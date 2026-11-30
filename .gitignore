@@ -8,6 +8,8 @@ node_modules/
 # Production builds & Caches
 dist/
 build/
+.next/
+out/
 *.tsbuildinfo
 .metro-health-check*
 

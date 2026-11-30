@@ -1,0 +1,309 @@
+'use client';
+
+export const dynamic = 'force-dynamic';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, ShieldCheck, Trash2, RefreshCw, Star } from 'lucide-react';
+import type { Order, OrderStatus, MenuItem, ProductReview } from '@best-cream/shared';
+import { API_URL, formatXAF } from '@/lib/api';
+
+const STATUS_FLOW: OrderStatus[] = [
+  'pending',
+  'accepted',
+  'preparing',
+  'ready',
+  'out-for-delivery',
+  'completed',
+];
+
+export default function AdminPortalPage() {
+  const [token, setToken] = useState<string | null>(null);
+  const [email, setEmail] = useState('admin@bestcream.com');
+  const [pin, setPin] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  const [tab, setTab] = useState<'orders' | 'menu' | 'reviews'>('orders');
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [reviews, setReviews] = useState<(ProductReview & { productName?: string })[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const fetchData = useCallback(async (authToken: string) => {
+    setLoading(true);
+    try {
+      const headers = { Authorization: `Bearer ${authToken}` };
+      const [ordRes, menuRes, revRes] = await Promise.all([
+        fetch(`${API_URL}/api/orders`, { headers }),
+        fetch(`${API_URL}/api/menu`, { headers }),
+        fetch(`${API_URL}/api/reviews`, { headers }),
+      ]);
+      const [ordJson, menuJson, revJson] = await Promise.all([
+        ordRes.json(),
+        menuRes.json(),
+        revRes.json(),
+      ]);
+      if (ordJson.success) setOrders(ordJson.data || []);
+      if (menuJson.success) setMenuItems(menuJson.data || []);
+      if (revJson.success) setReviews(revJson.data || []);
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (token) fetchData(token);
+  }, [token, fetchData]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const res = await fetch(`${API_URL}/api/admin/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, pin, password: pin }),
+      });
+      const json = await res.json();
+      if (json.success && (json.data?.token || json.data?.access_token)) {
+        setToken(json.data.token || json.data.access_token);
+      } else {
+        setAuthError(json.message || 'Invalid admin credentials');
+      }
+    } catch {
+      setAuthError('Cannot reach backend server');
+    }
+  };
+
+  const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
+    if (!token) return;
+    const res = await fetch(`${API_URL}/api/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    const json = await res.json();
+    if (json.success && json.data) {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? json.data : o)));
+    }
+  };
+
+  const toggleStock = async (item: MenuItem) => {
+    if (!token) return;
+    const res = await fetch(`${API_URL}/api/menu/${item.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ inStock: !item.inStock }),
+    });
+    const json = await res.json();
+    if (json.success && json.data) {
+      setMenuItems((prev) => prev.map((m) => (m.id === item.id ? json.data : m)));
+    }
+  };
+
+  const deleteReview = async (id: string) => {
+    if (!token) return;
+    const res = await fetch(`${API_URL}/api/reviews/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const json = await res.json();
+    if (json.success) {
+      setReviews((prev) => prev.filter((r) => r.id !== id));
+    }
+  };
+
+  if (!token) {
+    return (
+      <div className="min-h-screen bg-creamBg flex items-center justify-center p-4">
+        <form
+          onSubmit={handleLogin}
+          className="bg-white rounded-3xl max-w-sm w-full p-6 border border-vanillaCreamDark shadow-sm space-y-4"
+        >
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-6 h-6 text-butterYellow" />
+            <h1 className="text-lg font-black">Admin & Staff Portal</h1>
+          </div>
+          {authError && <p className="text-xs font-bold text-red-600">{authError}</p>}
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="admin@bestcream.com"
+            className="w-full border border-vanillaCreamDark rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+          />
+          <input
+            type="password"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="Admin PIN or Password (e.g. 1234)"
+            className="w-full border border-vanillaCreamDark rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+          />
+          <button
+            type="submit"
+            className="w-full bg-[#111111] text-white py-3 rounded-xl text-xs font-black"
+          >
+            Sign In to Admin
+          </button>
+          <Link href="/" className="block text-center text-xs font-bold text-chocolateBrownMuted">
+            ← Back to Storefront
+          </Link>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-creamBg">
+      <header className="bg-white border-b border-vanillaCreamDark px-6 py-4">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="p-2 rounded-xl border border-vanillaCreamDark hover:bg-creamBg">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <h1 className="text-lg font-black">Best Cream Admin Portal</h1>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {(['orders', 'menu', 'reviews'] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black capitalize ${
+                  tab === t ? 'bg-[#111111] text-white' : 'bg-creamBg text-chocolateBrown'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+            <button
+              onClick={() => fetchData(token)}
+              className="p-2 rounded-xl border border-vanillaCreamDark"
+              title="Refresh"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto p-6">
+        {tab === 'orders' && (
+          <div className="space-y-4">
+            {orders.map((ord) => (
+              <div key={ord.id} className="bg-white rounded-2xl p-5 border border-vanillaCreamDark shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <span className="font-black text-sm">{ord.id}</span>
+                    <span className="ml-2 text-xs font-bold text-chocolateBrownMuted">
+                      {ord.customerName} • {ord.phoneNumber}
+                    </span>
+                  </div>
+                  <span className="font-black text-sm">{formatXAF(ord.totalAmount)}</span>
+                </div>
+                <div className="space-y-1 mb-3 text-xs text-chocolateBrownLight">
+                  {ord.items.map((it, idx) => (
+                    <div key={idx}>
+                      {it.quantity}× {it.name}
+                      {it.servingStyle ? ` [${it.servingStyle}]` : ''}
+                      {it.sizeOption ? ` [${it.sizeOption}]` : ''}
+                      {it.pancakeStyle ? ` [${it.pancakeStyle}]` : ''}
+                      {it.selectedToppings?.length
+                        ? ` + ${it.selectedToppings.map((tp) => tp.name).join(', ')}`
+                        : ''}
+                      {it.specialNotes ? ` — 📝 ${it.specialNotes}` : ''}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {STATUS_FLOW.map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => updateOrderStatus(ord.id, st)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black capitalize border ${
+                        ord.status === st
+                          ? 'bg-[#111111] text-white border-[#111111]'
+                          : 'bg-creamBg border-vanillaCreamDark text-chocolateBrown'
+                      }`}
+                    >
+                      {st.replace(/-/g, ' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'menu' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {menuItems.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white rounded-2xl p-4 border border-vanillaCreamDark flex items-center justify-between"
+              >
+                <div>
+                  <p className="font-black text-sm">{item.name}</p>
+                  <p className="text-xs text-chocolateBrownMuted">{formatXAF(item.price)}</p>
+                </div>
+                <button
+                  onClick={() => toggleStock(item)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black ${
+                    item.inStock
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}
+                >
+                  {item.inStock ? 'In Stock' : 'Sold Out'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'reviews' && (
+          <div className="space-y-3">
+            {reviews.length === 0 ? (
+              <p className="text-sm text-chocolateBrownMuted text-center py-10">No reviews yet.</p>
+            ) : (
+              reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-white rounded-2xl p-4 border border-vanillaCreamDark flex items-start justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-black text-xs">{rev.productName || rev.productId}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-500 text-xs font-black">
+                        <Star className="w-3.5 h-3.5 fill-amber-400" />
+                        {rev.rating}
+                      </span>
+                      <span className="text-[11px] text-chocolateBrownMuted">by {rev.userName}</span>
+                    </div>
+                    <p className="text-xs text-chocolateBrownLight">{rev.comment}</p>
+                  </div>
+                  <button
+                    onClick={() => deleteReview(rev.id)}
+                    className="p-2 rounded-xl bg-red-50 text-red-600 border border-red-200"
+                    title="Delete review"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+

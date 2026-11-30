@@ -10,8 +10,10 @@
     "dev": "concurrently -n \"server,mobile\" -c \"blue,green\" \"npm run dev -w @best-cream/server\" \"npm run dev -w @best-cream/mobile\"",
     "dev:server": "npm run dev -w @best-cream/server",
     "dev:mobile": "npm run dev -w @best-cream/mobile",
+    "dev:web": "npm run dev -w @best-cream/web",
     "build": "npm run build --workspaces --if-present",
-    "build:server": "npm run build -w @best-cream/server"
+    "build:server": "npm run build -w @best-cream/server",
+    "build:web": "npm run build -w @best-cream/web"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
