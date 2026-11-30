@@ -120,3 +120,26 @@ CREATE TABLE IF NOT EXISTS public.favorites (
   PRIMARY KEY (user_email, product_id)
 );
 
+-- 11. Toppings table
+CREATE TABLE IF NOT EXISTS public.toppings (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  tag TEXT,
+  emoji TEXT,
+  price NUMERIC NOT NULL,
+  in_stock BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- 12. Daily Menus table
+CREATE TABLE IF NOT EXISTS public.daily_menus (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  available_flavors JSONB NOT NULL DEFAULT '[]'::jsonb,
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
