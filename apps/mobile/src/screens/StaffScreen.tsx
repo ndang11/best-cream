@@ -129,10 +129,15 @@ export default function StaffScreen({ apiUrl, staffName = 'Staff Member', authTo
     ]);
   };
 
-  const filteredOrders = orders.filter((o) => {
-    if (activeTab === 'all') return true;
-    return o.status === activeTab;
-  });
+  const matchesStaffTab = (order: Order, tab: 'pending' | 'approved' | 'all') => {
+    if (tab === 'all') return true;
+    if (tab === 'approved') {
+      return order.status === 'accepted' || (order.status as string) === 'approved' || order.status === 'preparing';
+    }
+    return order.status === tab;
+  };
+
+  const filteredOrders = orders.filter((o) => matchesStaffTab(o, activeTab));
 
   return (
     <SafeAreaView style={tw`flex-1 bg-vanillaCream`}>
@@ -169,7 +174,8 @@ export default function StaffScreen({ apiUrl, staffName = 'Staff Member', authTo
         <View style={tw`flex-row gap-2 mt-4`}>
           {(['pending', 'approved', 'all'] as const).map((tab) => {
             const active = activeTab === tab;
-            const count = orders.filter((o) => (tab === 'all' ? true : o.status === tab)).length;
+            const count = orders.filter((o) => matchesStaffTab(o, tab)).length;
+            const label = tab === 'approved' ? 'Accepted' : tab;
             return (
               <TouchableOpacity
                 key={tab}
@@ -188,7 +194,7 @@ export default function StaffScreen({ apiUrl, staffName = 'Staff Member', authTo
                     active ? tw`text-white` : tw`text-chocolateBrown`,
                   ]}
                 >
-                  {tab} ({count})
+                  {label} ({count})
                 </Text>
               </TouchableOpacity>
             );
