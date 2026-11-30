@@ -74,6 +74,7 @@ export interface Order {
   paymentMethod: 'mtn-momo' | 'orange-money';
   phoneNumber: string;
   customerName?: string;
+  customerEmail?: string;
   paymentStatus?: 'paid' | 'pending' | 'failed';
   status: OrderStatus;
   statusHistory?: StatusHistoryEntry[];

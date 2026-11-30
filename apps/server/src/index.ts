@@ -1346,7 +1346,8 @@ app.delete('/api/menu/:id', requireAdmin, (req: Request, res: Response<ApiRespon
   });
 });
 
-app.get('/api/orders', async (_req: Request, res: Response<ApiResponse<Order[]>>) => {
+app.get('/api/orders', async (req: Request, res: Response<ApiResponse<Order[]>>) => {
+  const rawCustomerEmail = typeof req.query.customerEmail === 'string' ? req.query.customerEmail.trim().toLowerCase() : '';
   let allOrders = [...orders];
   try {
     const { data: supaOrders } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
@@ -1360,6 +1361,7 @@ app.get('/api/orders', async (_req: Request, res: Response<ApiResponse<Order[]>>
         paymentMethod: o.payment_method ?? o.paymentMethod ?? 'mtn-momo',
         phoneNumber: o.phone_number ?? o.phoneNumber ?? '',
         customerName: o.customer_name ?? o.customerName ?? 'Customer',
+        customerEmail: o.customer_email ?? o.customerEmail,
         paymentStatus: o.payment_status ?? o.paymentStatus ?? 'paid',
         status: o.status || 'pending',
         statusHistory: o.status_history ?? o.statusHistory,
@@ -1370,12 +1372,20 @@ app.get('/api/orders', async (_req: Request, res: Response<ApiResponse<Order[]>>
         distanceKm: o.distance_km ?? o.distanceKm,
         latitude: o.latitude,
         longitude: o.longitude,
+        orderType: o.order_type ?? o.orderType,
+        preferredTime: o.preferred_time ?? o.preferredTime,
+        orderInstructions: o.order_instructions ?? o.orderInstructions,
       }));
       allOrders = Array.from(orderMap.values());
     }
   } catch {
     // Graceful fallback to memory orders
   }
+
+  if (rawCustomerEmail) {
+    allOrders = allOrders.filter((o) => o.customerEmail?.toLowerCase() === rawCustomerEmail);
+  }
+
   res.json({
     success: true,
     data: allOrders,
@@ -1384,7 +1394,7 @@ app.get('/api/orders', async (_req: Request, res: Response<ApiResponse<Order[]>>
 });
 
 app.post('/api/orders', async (req: Request, res: Response<ApiResponse<Order>>) => {
-  const { items, totalAmount, paymentMethod, phoneNumber, customerName, paymentStatus, deliveryAddress, deliveryFee, distanceKm, latitude, longitude, orderType, preferredTime, orderInstructions } = req.body;
+  const { items, totalAmount, paymentMethod, phoneNumber, customerName, customerEmail, paymentStatus, deliveryAddress, deliveryFee, distanceKm, latitude, longitude, orderType, preferredTime, orderInstructions } = req.body;
   const newOrder: Order = {
     id: `ORD-${Date.now().toString().slice(-4)}`,
     items: items || [],
@@ -1392,6 +1402,7 @@ app.post('/api/orders', async (req: Request, res: Response<ApiResponse<Order>>) 
     paymentMethod: paymentMethod || 'mtn-momo',
     phoneNumber: phoneNumber || '',
     customerName: customerName || (phoneNumber ? `Customer (${phoneNumber.slice(-4)})` : 'Valued Customer'),
+    customerEmail: customerEmail ? String(customerEmail).trim().toLowerCase() : undefined,
     paymentStatus: paymentStatus || 'paid',
     status: 'pending',
     statusHistory: [{ status: 'pending', changedAt: new Date().toISOString() }],
@@ -1580,7 +1591,7 @@ app.patch('/api/orders/:id/receive', requireStaffOrAbove, (req: Request, res: Re
   });
 });
 
-app.delete('/api/orders/:id', (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
+app.delete('/api/orders/:id', async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
   const orderId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const index = orders.findIndex((o) => o.id === orderId);
   if (index === -1) {
@@ -1591,7 +1602,26 @@ app.delete('/api/orders/:id', (req: Request, res: Response<ApiResponse<{ id: str
       timestamp: new Date().toISOString(),
     });
   }
+
+  const target = orders[index];
+  const { role } = await getRequesterRole(req);
+  const lockedStatuses: OrderStatus[] = ['accepted', 'preparing', 'ready', 'out-for-delivery'];
+  if (role === 'customer' && lockedStatuses.includes(target.status)) {
+    return res.status(403).json({
+      success: false,
+      data: { id: orderId },
+      message: 'Active orders being prepared or delivered cannot be deleted.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+
   orders.splice(index, 1);
+  try {
+    await supabase.from('orders').delete().eq('id', orderId);
+  } catch {
+    // Graceful fallback
+  }
+  io.emit('orders:updated', orders);
   res.json({
     success: true,
     data: { id: orderId },

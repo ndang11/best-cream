@@ -263,10 +263,11 @@ export default function DashboardScreen({
     }
   };
 
-  // Fetch Orders from Server
+  // Fetch Orders from Server (scoped to logged-in customer)
   const fetchOrders = async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/orders`);
+      const query = userEmail ? `?customerEmail=${encodeURIComponent(userEmail)}` : '';
+      const res = await fetch(`${apiUrl}/api/orders${query}`);
       const json: ApiResponse<Order[]> = await res.json();
       if (json.success) {
         setOrders(json.data);
@@ -298,7 +299,16 @@ export default function DashboardScreen({
     setCart((prev) => {
       const next = [...prev];
       order.items.forEach((item) => {
-        const existing = next.find((ci) => ci.menuItemId === item.menuItemId);
+        const toppings = item.selectedToppings || [];
+        const existing = next.find(
+          (ci) =>
+            ci.menuItemId === item.menuItemId &&
+            ci.specialNotes === item.specialNotes &&
+            ci.servingStyle === item.servingStyle &&
+            ci.sizeOption === item.sizeOption &&
+            ci.pancakeStyle === item.pancakeStyle &&
+            JSON.stringify(ci.selectedToppings) === JSON.stringify(toppings)
+        );
         if (existing) {
           existing.quantity += item.quantity;
         } else {
@@ -309,7 +319,11 @@ export default function DashboardScreen({
             quantity: item.quantity,
             flavor: item.flavor || '',
             category: item.category,
-            selectedToppings: item.selectedToppings || [],
+            specialNotes: item.specialNotes,
+            servingStyle: item.servingStyle,
+            sizeOption: item.sizeOption,
+            pancakeStyle: item.pancakeStyle,
+            selectedToppings: toppings,
           });
         }
       });
@@ -441,6 +455,16 @@ export default function DashboardScreen({
 
   // Delete an order with confirmation
   const deleteOrder = (orderId: string) => {
+    const target = orders.find((o) => o.id === orderId);
+    const activeStatuses = ['accepted', 'preparing', 'ready', 'out-for-delivery'];
+    if (target && activeStatuses.includes(target.status)) {
+      Alert.alert(
+        'Order In Progress',
+        'Orders currently being prepared or delivered cannot be deleted. Please contact the shop if you need help.'
+      );
+      return;
+    }
+
     Alert.alert(
       'Delete Order',
       'Are you sure you want to remove this order?',
@@ -449,7 +473,19 @@ export default function DashboardScreen({
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => setOrders((prev) => prev.filter((o) => o.id !== orderId)),
+          onPress: async () => {
+            try {
+              const res = await fetch(`${apiUrl}/api/orders/${orderId}`, { method: 'DELETE' });
+              const json = await res.json();
+              if (!res.ok && json?.message) {
+                Alert.alert('Cannot Delete', json.message);
+                return;
+              }
+            } catch {
+              // Offline fallback: remove locally
+            }
+            setOrders((prev) => prev.filter((o) => o.id !== orderId));
+          },
         },
       ],
       { cancelable: true }
@@ -792,6 +828,7 @@ export default function DashboardScreen({
           paymentMethod,
           phoneNumber,
           customerName: customerName || 'Valued Customer',
+          customerEmail: userEmail,
           orderType,
           preferredTime,
           orderInstructions,
@@ -821,6 +858,7 @@ export default function DashboardScreen({
         paymentMethod,
         phoneNumber,
         customerName: customerName || 'Valued Customer',
+        customerEmail: userEmail,
         orderType,
         preferredTime,
         orderInstructions,
