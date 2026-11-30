@@ -113,6 +113,7 @@ io.use(async (socket, next) => {
 io.on('connection', (socket) => {
   const role = socket.data.role ?? 'guest';
   const userId = socket.data.userId ?? 'unknown';
+  const email = typeof socket.data.email === 'string' ? socket.data.email.toLowerCase().trim() : '';
   console.log(`🔌 Socket connected [${role}] userId=${userId} id=${socket.id}`);
 
   // Join role-based rooms for targeted broadcasts
@@ -121,11 +122,27 @@ io.on('connection', (socket) => {
   if (role === 'sales') socket.join('sales');
   if (role === 'staff') socket.join('staff');
   if (role === 'customer' && userId) socket.join(`customer:${userId}`);
+  if (role === 'customer' && email) socket.join(`customer:${email}`);
 
   socket.on('disconnect', (reason) => {
     console.log(`🔌 Socket disconnected [${role}] id=${socket.id} reason=${reason}`);
   });
 });
+
+// Scoped Socket.IO broadcast helpers (never leak all customers' orders to public/customer rooms)
+const emitStaffOrdersUpdated = (allOrders: Order[]) => {
+  io.to('admin').to('sales').to('staff').emit('orders:updated', allOrders);
+};
+
+const emitScopedOrderEvent = (event: 'order:created' | 'order:status_updated', order: Order) => {
+  io.to('admin').to('sales').to('staff').emit(event, order);
+  if (order.customerEmail) {
+    io.to(`customer:${order.customerEmail.toLowerCase().trim()}`).emit(event, order);
+  }
+  if (event === 'order:status_updated') {
+    io.to('customer:demo').emit(event, order);
+  }
+};
 
 app.use(cors());
 app.use(express.json({ limit: '20mb' }));
@@ -1541,9 +1558,9 @@ app.post('/api/orders', async (req: Request, res: Response<ApiResponse<Order>>) 
   };
   notifications.unshift(newNotif);
 
-  // 🔴 Real-time broadcast: new order
-  io.emit('order:created', newOrder);
-  io.emit('orders:updated', orders);
+  // 🔴 Real-time broadcast: new order (scoped to staff/admin/sales + customer room)
+  emitScopedOrderEvent('order:created', newOrder);
+  emitStaffOrdersUpdated(orders);
 
   res.json({
     success: true,
@@ -1630,9 +1647,9 @@ app.patch('/api/orders/:id/status', requireStaffOrAbove, async (req: Request, re
   };
   notifications.unshift(customerNotif);
 
-  // 🔴 Real-time broadcast: order status changed
-  io.emit('order:status_updated', order);
-  io.emit('orders:updated', orders);
+  // 🔴 Real-time broadcast: order status changed (scoped)
+  emitScopedOrderEvent('order:status_updated', order);
+  emitStaffOrdersUpdated(orders);
 
   res.json({
     success: true,
@@ -1706,7 +1723,7 @@ app.delete('/api/orders/:id', async (req: Request, res: Response<ApiResponse<{ i
   } catch {
     // Graceful fallback
   }
-  io.emit('orders:updated', orders);
+  emitStaffOrdersUpdated(orders);
   res.json({
     success: true,
     data: { id: orderId },

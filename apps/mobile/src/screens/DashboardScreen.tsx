@@ -27,6 +27,7 @@ import OrderTrackingModal from '../components/OrderTrackingModal';
 import { downloadReceiptPdf } from '../utils/receipt';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from '../components/LanguageSelector';
+import { onSocketEvent } from '../lib/socket';
 import type { Language, TranslationKey } from '../utils/i18n';
 import { tw } from '../theme/tailwind';
 import { COLORS } from '../theme/colors';
@@ -384,6 +385,26 @@ export default function DashboardScreen({
     fetchMenu();
     fetchOrders();
     fetchSettings();
+  }, []);
+
+  // Real-time Socket.IO updates for customer orders & store settings
+  useEffect(() => {
+    const unsubStatus = onSocketEvent<Order>('order:status_updated', (updated) => {
+      setOrders((prev) =>
+        prev.some((o) => o.id === updated.id)
+          ? prev.map((o) => (o.id === updated.id ? updated : o))
+          : prev
+      );
+    });
+    const unsubSettings = onSocketEvent<BusinessSettings>('settings:updated', (updatedSettings) => {
+      if (updatedSettings) {
+        setBusinessSettings(updatedSettings);
+      }
+    });
+    return () => {
+      unsubStatus();
+      unsubSettings();
+    };
   }, []);
 
   // Debounce search query (300ms delay)
