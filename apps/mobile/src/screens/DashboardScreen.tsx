@@ -795,15 +795,15 @@ export default function DashboardScreen({
   const handlePlaceOrder = async () => {
     if (totalCartCount === 0) return;
 
-    if (orderType === 'delivery' && businessSettings.isDeliveryAvailable === false) {
+    if (orderType === 'delivery' && businessSettings?.isDeliveryAvailable === false) {
       Alert.alert('Delivery Unavailable', 'Store delivery is currently paused. Please choose Store Pickup instead.');
       return;
     }
-    if (orderType === 'pickup' && businessSettings.isPickupAvailable === false) {
+    if (orderType === 'pickup' && businessSettings?.isPickupAvailable === false) {
       Alert.alert('Pickup Unavailable', 'Store pickup is currently paused. Please choose Delivery instead.');
       return;
     }
-    if (businessSettings.minOrderAmount > 0 && totalCartPrice < businessSettings.minOrderAmount) {
+    if (businessSettings && businessSettings.minOrderAmount > 0 && totalCartPrice < businessSettings.minOrderAmount) {
       Alert.alert(
         'Minimum Order Required',
         `Minimum order is ${businessSettings.minOrderAmount.toLocaleString()} XAF. Please add ${(businessSettings.minOrderAmount - totalCartPrice).toLocaleString()} XAF more to checkout.`
@@ -3011,9 +3011,9 @@ export default function DashboardScreen({
                           orderType === 'delivery'
                             ? tw`bg-strawberryPinkLight border-strawberryPink`
                             : tw`bg-surfaceBright border-borderSubtle`,
-                          businessSettings.isDeliveryAvailable === false && tw`opacity-50`,
+                          businessSettings?.isDeliveryAvailable === false && tw`opacity-50`,
                         ]}
-                        disabled={businessSettings.isDeliveryAvailable === false}
+                        disabled={businessSettings?.isDeliveryAvailable === false}
                         onPress={() => setOrderType('delivery')}
                         activeOpacity={0.8}
                       >
@@ -3022,7 +3022,7 @@ export default function DashboardScreen({
                           tw`text-xs font-bold`,
                           orderType === 'delivery' ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
                         ]}>
-                          {t('orderTypeDelivery')}{businessSettings.isDeliveryAvailable === false ? ' (Off)' : ''}
+                          {t('orderTypeDelivery')}{businessSettings?.isDeliveryAvailable === false ? ' (Off)' : ''}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -3031,9 +3031,9 @@ export default function DashboardScreen({
                           orderType === 'pickup'
                             ? tw`bg-strawberryPinkLight border-strawberryPink`
                             : tw`bg-surfaceBright border-borderSubtle`,
-                          businessSettings.isPickupAvailable === false && tw`opacity-50`,
+                          businessSettings?.isPickupAvailable === false && tw`opacity-50`,
                         ]}
-                        disabled={businessSettings.isPickupAvailable === false}
+                        disabled={businessSettings?.isPickupAvailable === false}
                         onPress={() => setOrderType('pickup')}
                         activeOpacity={0.8}
                       >
@@ -3042,7 +3042,7 @@ export default function DashboardScreen({
                           tw`text-xs font-bold`,
                           orderType === 'pickup' ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
                         ]}>
-                          {t('orderTypePickup')}{businessSettings.isPickupAvailable === false ? ' (Off)' : ''}
+                          {t('orderTypePickup')}{businessSettings?.isPickupAvailable === false ? ' (Off)' : ''}
                         </Text>
                       </TouchableOpacity>
                     </View>
