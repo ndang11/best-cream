@@ -4,9 +4,12 @@ export const dynamic = 'force-dynamic';
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck, Trash2, RefreshCw, Star } from 'lucide-react';
+import { io } from 'socket.io-client';
+import { ArrowLeft, ShieldCheck, Trash2, RefreshCw, Star, LogOut } from 'lucide-react';
 import type { Order, OrderStatus, MenuItem, ProductReview } from '@best-cream/shared';
 import { API_URL, formatXAF } from '@/lib/api';
+
+const ADMIN_TOKEN_KEY = 'bestcream_admin_token';
 
 const STATUS_FLOW: OrderStatus[] = [
   'pending',
@@ -54,7 +57,37 @@ export default function AdminPortalPage() {
   }, []);
 
   useEffect(() => {
-    if (token) fetchData(token);
+    try {
+      const saved = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+      if (saved) setToken(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    fetchData(token);
+    const socket = io(API_URL, {
+      transports: ['websocket'],
+      auth: { token },
+    });
+    socket.on('orders:updated', (allOrders: Order[]) => {
+      if (Array.isArray(allOrders)) setOrders(allOrders);
+    });
+    socket.on('order:created', (newOrder: Order) => {
+      setOrders((prev) => (prev.some((o) => o.id === newOrder.id) ? prev : [newOrder, ...prev]));
+    });
+    socket.on('order:status_updated', (updated: Order) => {
+      setOrders((prev) =>
+        prev.some((o) => o.id === updated.id)
+          ? prev.map((o) => (o.id === updated.id ? updated : o))
+          : [updated, ...prev]
+      );
+    });
+    return () => {
+      socket.disconnect();
+    };
   }, [token, fetchData]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -68,12 +101,27 @@ export default function AdminPortalPage() {
       });
       const json = await res.json();
       if (json.success && (json.data?.token || json.data?.access_token)) {
-        setToken(json.data.token || json.data.access_token);
+        const nextToken = json.data.token || json.data.access_token;
+        setToken(nextToken);
+        try {
+          sessionStorage.setItem(ADMIN_TOKEN_KEY, nextToken);
+        } catch {
+          // ignore
+        }
       } else {
         setAuthError(json.message || 'Invalid admin credentials');
       }
     } catch {
       setAuthError('Cannot reach backend server');
+    }
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    try {
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // ignore
     }
   };
 
@@ -190,6 +238,13 @@ export default function AdminPortalPage() {
               title="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded-xl border border-vanillaCreamDark text-red-600 hover:bg-red-50"
+              title="Sign Out"
+            >
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>

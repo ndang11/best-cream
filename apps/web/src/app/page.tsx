@@ -44,6 +44,9 @@ interface CartEntry {
   specialNotes?: string;
 }
 
+const WEB_SESSION_KEY = 'bestcream_web_session';
+const WEB_CART_KEY = 'bestcream_web_cart';
+
 export default function HomePage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [toppings, setToppings] = useState<ProductTopping[]>([]);
@@ -79,6 +82,7 @@ export default function HomePage() {
 
   // Cart & Checkout
   const [cart, setCart] = useState<CartEntry[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
   const [paymentMethod, setPaymentMethod] = useState<'mtn-momo' | 'orange-money'>('mtn-momo');
@@ -115,6 +119,36 @@ export default function HomePage() {
       setLoading(false);
     }
   }, [userEmail]);
+
+  useEffect(() => {
+    try {
+      const savedSession = localStorage.getItem(WEB_SESSION_KEY);
+      if (savedSession) {
+        const parsed = JSON.parse(savedSession);
+        if (parsed.userEmail) setUserEmail(parsed.userEmail);
+        if (parsed.userName) setUserName(parsed.userName);
+        if (parsed.authToken) setAuthToken(parsed.authToken);
+      }
+      const savedCart = localStorage.getItem(WEB_CART_KEY);
+      if (savedCart) {
+        const parsedCart = JSON.parse(savedCart);
+        if (Array.isArray(parsedCart)) setCart(parsedCart);
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setCartHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      localStorage.setItem(WEB_CART_KEY, JSON.stringify(cart));
+    } catch {
+      // ignore
+    }
+  }, [cart, cartHydrated]);
 
   useEffect(() => {
     fetchAll();
@@ -306,9 +340,20 @@ export default function HomePage() {
       });
       const json = await res.json();
       if (json.success && json.data?.user) {
-        setUserEmail(json.data.user.email);
-        setUserName(json.data.user.name || 'Customer');
-        setAuthToken(json.data.access_token);
+        const nextEmail = json.data.user.email;
+        const nextName = json.data.user.name || 'Customer';
+        const nextToken = json.data.access_token;
+        setUserEmail(nextEmail);
+        setUserName(nextName);
+        setAuthToken(nextToken);
+        try {
+          localStorage.setItem(
+            WEB_SESSION_KEY,
+            JSON.stringify({ userEmail: nextEmail, userName: nextName, authToken: nextToken })
+          );
+        } catch {
+          // ignore
+        }
         setLoginOpen(false);
       } else {
         setLoginError(json.error || json.message || 'Invalid credentials');
@@ -371,6 +416,11 @@ export default function HomePage() {
                   setAuthToken(undefined);
                   setUserEmail('customer@bestcream.com');
                   setUserName('Valued Customer');
+                  try {
+                    localStorage.removeItem(WEB_SESSION_KEY);
+                  } catch {
+                    // ignore
+                  }
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-vanillaCream"
               >
