@@ -1067,7 +1067,30 @@ const recalcProductRating = (productId: string) => {
   return { productReviews, avg };
 };
 
-app.get('/api/reviews', (_req: Request, res: Response) => {
+app.get('/api/reviews', async (_req: Request, res: Response) => {
+  try {
+    const { data: supaReviews, error } = await supabase
+      .from('product_reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!error && supaReviews && supaReviews.length > 0) {
+      supaReviews.forEach((row: any) => {
+        if (!liveReviews.some((r) => r.id === row.id)) {
+          liveReviews.push({
+            id: row.id,
+            productId: String(row.product_id),
+            userName: row.user_name,
+            rating: Number(row.rating),
+            comment: row.comment,
+            createdAt: row.created_at,
+          });
+        }
+      });
+    }
+  } catch {
+    // Graceful fallback to in-memory reviews
+  }
+
   const enriched = liveReviews.map((rev) => {
     const prod = menuItems.find((m) => m.id === rev.productId);
     return {
@@ -1810,27 +1833,12 @@ app.patch('/api/orders/:id/approve', requireStaffOrAbove, (req: Request, res: Re
 });
 
 app.patch('/api/orders/:id/receive', requireStaffOrAbove, (req: Request, res: Response<ApiResponse<Order>>) => {
-  const orderId = req.params.id;
-  const order = orders.find((o) => o.id === orderId);
-  if (!order) {
-    return res.status(404).json({
-      success: false,
-      data: null as unknown as Order,
-      message: 'Order not found',
-      timestamp: new Date().toISOString(),
-    });
-  }
-  const changedAt = new Date().toISOString();
-  order.status = 'completed';
-  order.paymentStatus = 'paid';
-  if (!order.statusHistory) order.statusHistory = [];
-  order.statusHistory.push({ status: 'completed', changedAt });
-  res.json({
-    success: true,
-    data: order,
-    message: 'Order marked as completed!',
-    timestamp: changedAt,
-  });
+  req.body = { status: 'completed' };
+  return app._router.handle(
+    Object.assign(req, { url: `/api/orders/${req.params.id}/status`, method: 'PATCH' }),
+    res,
+    () => { }
+  );
 });
 
 app.delete('/api/orders/:id', async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
