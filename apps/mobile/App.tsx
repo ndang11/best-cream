@@ -209,6 +209,7 @@ function MainApp() {
       apiUrl={API_URL}
       userName={userName}
       userEmail={userEmail}
+      authToken={authToken}
       isNewUser={isNewUser}
       onLogout={handleGlobalLogout}
     />

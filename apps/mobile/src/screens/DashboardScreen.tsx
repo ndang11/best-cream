@@ -68,6 +68,7 @@ interface DashboardScreenProps {
   onLogout: () => void;
   userEmail?: string;
   userName?: string;
+  authToken?: string;
   isNewUser?: boolean;
 }
 
@@ -180,6 +181,7 @@ export default function DashboardScreen({
   onLogout,
   userEmail,
   userName = 'Sweet Tooth',
+  authToken,
   isNewUser = false,
 }: DashboardScreenProps) {
   const { t, language } = useLanguage();
@@ -663,6 +665,18 @@ export default function DashboardScreen({
     return `${FileSystem.documentDirectory}avatar_${clean}.jpg`;
   }, [userEmail]);
 
+  // Sync initial name/email props when authenticated user changes
+  useEffect(() => {
+    if (userName && userName !== 'Sweet Tooth') {
+      setDisplayName(userName);
+      setEditName(userName);
+      setCustomerName(userName);
+    }
+    if (userEmail) {
+      setEditEmail(userEmail);
+    }
+  }, [userName, userEmail]);
+
   // ── Profile: load persistent avatar & profile on mount ────────────────────
   useEffect(() => {
     let isMounted = true;
@@ -676,10 +690,15 @@ export default function DashboardScreen({
         }
       } catch (_) { }
 
-      // 2. Fetch latest profile from server
-      if (apiUrl && userEmail) {
+      // 2. Fetch latest profile (including authenticated user's name) from server
+      if (apiUrl && (userEmail || authToken)) {
         try {
-          const res = await fetch(`${apiUrl}/api/profile?email=${encodeURIComponent(userEmail)}`);
+          const query = userEmail ? `?email=${encodeURIComponent(userEmail)}` : '';
+          const headers: Record<string, string> = {};
+          if (authToken) {
+            headers.Authorization = `Bearer ${authToken}`;
+          }
+          const res = await fetch(`${apiUrl}/api/profile${query}`, { headers });
           const json = await res.json();
           if (json.success && json.data && isMounted) {
             if (json.data.avatarUrl) {
@@ -692,10 +711,14 @@ export default function DashboardScreen({
                 } catch (_) { }
               }
             }
-            if (json.data.name) {
-              setDisplayName(json.data.name);
-              setEditName(json.data.name);
-              setCustomerName(json.data.name);
+            const fetchedName = typeof json.data.name === 'string' ? json.data.name.trim() : '';
+            const isGenericPlaceholder = fetchedName === '' || fetchedName === 'Valued Customer';
+            if (!isGenericPlaceholder || !userName || userName === 'Sweet Tooth') {
+              if (fetchedName) {
+                setDisplayName(fetchedName);
+                setEditName(fetchedName);
+                setCustomerName(fetchedName);
+              }
             }
             if (json.data.phone) {
               setEditPhone(json.data.phone);
@@ -712,7 +735,7 @@ export default function DashboardScreen({
     return () => {
       isMounted = false;
     };
-  }, [apiUrl, userEmail, getLocalAvatarPath]);
+  }, [apiUrl, userEmail, userName, authToken, getLocalAvatarPath]);
 
   // ── Profile: pick & upload profile picture (with full persistence) ────────
   const pickProfilePicture = async () => {
@@ -793,9 +816,13 @@ export default function DashboardScreen({
 
     if (apiUrl) {
       try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (authToken) {
+          headers.Authorization = `Bearer ${authToken}`;
+        }
         await fetch(`${apiUrl}/api/profile`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             email: updatedEmail,
             name: updatedName,

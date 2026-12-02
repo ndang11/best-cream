@@ -782,17 +782,39 @@ app.get('/api/health', (_req: Request, res: Response<ApiResponse<{ status: strin
 });
 
 // ─── Helper: retrieve user profile & role from profiles table, with metadata and email fallback
+const formatNameFromEmail = (email: string): string => {
+  const local = email.split('@')[0] || '';
+  const parts = local
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1));
+  return parts.join(' ') || 'Customer';
+};
+
 async function getUserProfileAndRole(user: { id: string; email?: string; user_metadata?: Record<string, any>; app_metadata?: Record<string, any> }): Promise<{ role: UserRole; name: string }> {
   let role: UserRole = 'customer';
-  let name = user.user_metadata?.full_name || '';
+  let name =
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    user.user_metadata?.display_name ||
+    '';
   const email = (user.email || '').toLowerCase().trim();
 
   try {
-    const { data: profile } = await supabase
+    let { data: profile } = await supabase
       .from('profiles')
       .select('role, full_name')
       .eq('id', user.id)
       .maybeSingle();
+
+    if (!profile && email) {
+      const byEmail = await supabase
+        .from('profiles')
+        .select('role, full_name')
+        .eq('email', email)
+        .maybeSingle();
+      profile = byEmail.data;
+    }
 
     if (profile) {
       if (profile.role) role = profile.role as UserRole;
@@ -800,6 +822,14 @@ async function getUserProfileAndRole(user: { id: string; email?: string; user_me
     }
   } catch {
     // Ignore schema cache or missing table error, fall back smoothly
+  }
+
+  // Fallback to in-memory cached profile name if Supabase profile row had none
+  if (!name && email) {
+    const cached = userProfiles.get(email);
+    if (cached?.name && cached.name !== 'Valued Customer') {
+      name = cached.name;
+    }
   }
 
   // Fallback to app_metadata or user_metadata if role was not found in profiles
@@ -818,8 +848,7 @@ async function getUserProfileAndRole(user: { id: string; email?: string; user_me
   }
 
   if (!name && email) {
-    const base = email.split('@')[0].split(/[._-]/)[0];
-    name = base ? base.charAt(0).toUpperCase() + base.slice(1) : 'Customer';
+    name = formatNameFromEmail(email);
   }
 
   return { role, name };
@@ -1226,9 +1255,40 @@ app.post('/api/products/:id/reviews', async (req: Request, res: Response) => {
 // ─── Customer Profile Endpoints ───────────────────────────────────────────────
 // GET /api/profile?email=...
 app.get('/api/profile', async (req: Request, res: Response) => {
-  const email = (req.query.email as string || '').toLowerCase().trim();
+  let email = (req.query.email as string || '').toLowerCase().trim();
+  let authName: string | undefined;
+
+  // 0. If Bearer token is supplied, resolve authenticated user's identity & name
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    const STATIC_TOKENS = new Set([
+      'bestcream-admin-session-token',
+      'bestcream-sales-session-token',
+      'bestcream-staff-session-token',
+      'bestcream-demo-session-token',
+      'bestcream-session-token',
+    ]);
+    if (token && !STATIC_TOKENS.has(token)) {
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser(token);
+        if (!error && user) {
+          if (!email && user.email) {
+            email = user.email.toLowerCase().trim();
+          }
+          const resolved = await getUserProfileAndRole(user);
+          if (resolved.name && (!user.email || user.email.toLowerCase().trim() === email)) {
+            authName = resolved.name;
+          }
+        }
+      } catch {
+        // Graceful fallback
+      }
+    }
+  }
+
   if (!email) {
-    return res.status(400).json({ success: false, message: 'Email query parameter required' });
+    return res.status(400).json({ success: false, message: 'Email query parameter or valid auth token required' });
   }
 
   // 1. Check in-memory profiles store
@@ -1245,7 +1305,7 @@ app.get('/api/profile', async (req: Request, res: Response) => {
     if (!error && data) {
       profile = {
         email: data.email,
-        name: data.full_name || profile?.name,
+        name: data.full_name || authName || profile?.name,
         phone: data.phone || profile?.phone,
         avatarUrl: data.avatar_url || profile?.avatarUrl,
       };
@@ -1253,17 +1313,22 @@ app.get('/api/profile', async (req: Request, res: Response) => {
     }
   } catch (_) { }
 
-  // 3. Fallback to users list
-  if (!profile) {
-    const matchedUser = users.find((u) => u.email.toLowerCase() === email);
-    profile = {
-      email,
-      name: matchedUser?.name || 'Valued Customer',
-      phone: matchedUser?.phone || '+237 600 000 000',
-      avatarUrl: matchedUser?.avatarUrl,
-    };
-    userProfiles.set(email, profile);
-  }
+  // 3. Fallback to auth metadata / users list / formatted email name
+  const matchedUser = users.find((u) => u.email.toLowerCase() === email);
+  const resolvedName =
+    (profile?.name && profile.name !== 'Valued Customer' ? profile.name : undefined) ||
+    authName ||
+    matchedUser?.name ||
+    formatNameFromEmail(email) ||
+    'Valued Customer';
+
+  profile = {
+    email,
+    name: resolvedName,
+    phone: profile?.phone || matchedUser?.phone || '+237 600 000 000',
+    avatarUrl: profile?.avatarUrl || matchedUser?.avatarUrl,
+  };
+  userProfiles.set(email, profile);
 
   return res.json({
     success: true,
@@ -2252,13 +2317,20 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
     return res.status(400).json({ success: false, error: error.message, data: null, timestamp: new Date().toISOString() });
   }
 
-  // If profiles table exists, insert initial profile row
+  // If profiles table exists, insert initial profile row & cache name
   if (data.user) {
+    const cleanEmail = (data.user.email || email || '').toLowerCase().trim();
+    const resolvedFullName = (full_name || '').trim() || formatNameFromEmail(cleanEmail);
+    userProfiles.set(cleanEmail, {
+      ...(userProfiles.get(cleanEmail) || { email: cleanEmail }),
+      email: cleanEmail,
+      name: resolvedFullName,
+    });
     try {
       await supabase.from('profiles').insert({
         id: data.user.id,
         email: data.user.email,
-        full_name: full_name || '',
+        full_name: resolvedFullName,
         role: 'customer',
       });
     } catch {
@@ -2365,6 +2437,15 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
         email: data.user.email || cleanEmail,
         role,
       };
+
+      const profileEmail = formattedUser.email.toLowerCase().trim();
+      if (name) {
+        userProfiles.set(profileEmail, {
+          ...(userProfiles.get(profileEmail) || { email: profileEmail }),
+          email: profileEmail,
+          name,
+        });
+      }
 
       return res.json({
         success: true,

@@ -229,3 +229,21 @@ test('Toppings toggle (sales) & Daily Menu publish (admin)', async () => {
   });
 });
 
+test('GET /api/profile returns formatted or saved user name instead of generic Valued Customer', async () => {
+  const emailRes: any = await (await fetch(`${baseUrl}/api/profile?email=john.doe@example.com`)).json();
+  assert.equal(emailRes.success, true);
+  assert.equal(emailRes.data.name, 'John Doe');
+
+  const putRes: any = await (
+    await fetch(`${baseUrl}/api/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'john.doe@example.com', name: 'John M. Doe' }),
+    })
+  ).json();
+  assert.equal(putRes.success, true);
+
+  const fetchedAgain: any = await (await fetch(`${baseUrl}/api/profile?email=john.doe@example.com`)).json();
+  assert.equal(fetchedAgain.data.name, 'John M. Doe');
+});
+
