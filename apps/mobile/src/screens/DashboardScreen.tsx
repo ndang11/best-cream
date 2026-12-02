@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Text,
   View,
@@ -14,6 +14,8 @@ import {
   RefreshControl,
   StatusBar as RNStatusBar,
   Dimensions,
+  Animated,
+  StyleSheet,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ExpoLocation from 'expo-location';
@@ -197,6 +199,9 @@ export default function DashboardScreen({
   const [selectedProductForDetails, setSelectedProductForDetails] = useState<MenuItem | null>(null);
   const [dailyMenu, setDailyMenu] = useState<DailyMenu | null>(null);
   const [businessSettings, setBusinessSettings] = useState<BusinessSettings | null>(null);
+  const [specialSlideIndex, setSpecialSlideIndex] = useState(0);
+  const [specialBannerWidth, setSpecialBannerWidth] = useState(SCREEN_WIDTH - 40);
+  const specialSlideAnim = useRef(new Animated.Value(0)).current;
 
   // Cart & Order State
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -1056,6 +1061,45 @@ export default function DashboardScreen({
       m.isArchived !== true
   ).length;
 
+  const specialSlideProducts = useMemo(() => {
+    const source = menuItems.length > 0 ? menuItems : FALLBACK_MENU;
+    const withImages = source.filter(
+      (m) => Boolean(m.imageUrl) && m.isActive !== false && m.isArchived !== true
+    );
+    const prioritized = [
+      ...withImages.filter((m) => m.isSpecialOffer || m.category === 'combo' || m.category === 'special-offer'),
+      ...withImages.filter((m) => !m.isSpecialOffer && m.category !== 'combo' && m.category !== 'special-offer'),
+    ];
+    const combined = [...prioritized];
+    for (const fallback of FALLBACK_MENU) {
+      if (combined.length >= 5) break;
+      if (fallback.imageUrl && !combined.some((item) => item.id === fallback.id || item.imageUrl === fallback.imageUrl)) {
+        combined.push(fallback);
+      }
+    }
+    return combined.slice(0, 5);
+  }, [menuItems]);
+
+  useEffect(() => {
+    if (specialSlideProducts.length <= 1) return;
+    const timer = setInterval(() => {
+      setSpecialSlideIndex((prev) => (prev + 1) % specialSlideProducts.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [specialSlideProducts.length]);
+
+  useEffect(() => {
+    if (specialSlideIndex >= specialSlideProducts.length && specialSlideProducts.length > 0) {
+      setSpecialSlideIndex(0);
+      return;
+    }
+    Animated.timing(specialSlideAnim, {
+      toValue: -specialSlideIndex * specialBannerWidth,
+      duration: 550,
+      useNativeDriver: true,
+    }).start();
+  }, [specialSlideIndex, specialBannerWidth, specialSlideProducts.length, specialSlideAnim]);
+
   return (
     <SafeAreaView style={tw`flex-1 bg-pageBg`}>
       <StatusBar style="dark" />
@@ -1467,44 +1511,104 @@ export default function DashboardScreen({
             )}
           </View>
 
-          {/* Hero Promotional Banner (Artisanal Sweets & Today's Special) */}
-          <View style={tw`bg-chocolateBrown rounded-3xl p-5 my-2 shadow-lg relative overflow-hidden`}>
-            {/* Soft decorative accent shapes */}
-            <View style={tw`absolute -right-8 -top-8 w-32 h-32 rounded-full bg-strawberryPink/20`} />
-            <View style={tw`absolute -right-4 -bottom-4 w-24 h-24 rounded-full bg-butterYellow/15`} />
-
-            <View style={tw`flex-row items-center justify-between mb-2.5`}>
-              <View style={tw`flex-row items-center bg-strawberryPink px-3 py-1 rounded-full gap-1.5 shadow-sm`}>
-                <Ionicons name="sparkles" size={12} color={COLORS.white} />
-                <Text style={tw`text-[10px] font-black text-white tracking-wider uppercase`}>
-                  TODAY'S SPECIAL
-                </Text>
-              </View>
-              <View style={tw`bg-white/15 px-2.5 py-1 rounded-full`}>
-                <Text style={tw`text-[11px] font-bold text-butterYellow`}>20% OFF COMBO</Text>
-              </View>
+          {/* Hero Promotional Banner (Artisanal Sweets & Today's Special with 5-Product Sliding Background) */}
+          <View
+            style={tw`bg-chocolateBrown rounded-3xl my-2 shadow-lg relative overflow-hidden`}
+            onLayout={(e) => {
+              const measuredWidth = e.nativeEvent.layout.width;
+              if (measuredWidth > 0 && Math.abs(measuredWidth - specialBannerWidth) > 1) {
+                setSpecialBannerWidth(measuredWidth);
+              }
+            }}
+          >
+            {/* Background Sliding Product Image Strip */}
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Animated.View
+                style={{
+                  flexDirection: 'row',
+                  width: specialBannerWidth * Math.max(specialSlideProducts.length, 1),
+                  height: '100%',
+                  transform: [{ translateX: specialSlideAnim }],
+                }}
+              >
+                {specialSlideProducts.map((slideItem, idx) => (
+                  <Image
+                    key={`${slideItem.id}-${idx}`}
+                    source={slideItem.imageUrl ? { uri: slideItem.imageUrl } : BRAND_LOGO}
+                    style={{ width: specialBannerWidth, height: '100%' }}
+                    resizeMode="cover"
+                  />
+                ))}
+              </Animated.View>
+              {/* Dark chocolate translucent scrim for crisp text legibility */}
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  { backgroundColor: 'rgba(42, 22, 17, 0.68)' },
+                ]}
+              />
             </View>
 
-            <Text style={tw`text-lg font-black text-white mb-1 tracking-tight`}>
-              Double Scoop & Hot Pancake Combo! 🍦🥞
-            </Text>
-            <Text style={tw`text-xs font-medium text-white/80 leading-4 mb-3.5`}>
-              Pair any fresh artisanal ice cream scoop with warm fluffy pancakes. Freshly prepared to order.
-            </Text>
-
-            <View style={tw`flex-row items-center justify-between`}>
-              <View style={tw`flex-row items-center gap-1.5 bg-white/10 px-3 py-1.5 rounded-xl`}>
-                <Text style={tw`text-[11px] font-bold text-white/90`}>
-                  📱 MTN MoMo & Orange Money
-                </Text>
+            {/* Foreground Card Content */}
+            <View style={tw`p-5 relative`}>
+              <View style={tw`flex-row items-center justify-between mb-2.5`}>
+                <View style={tw`flex-row items-center bg-strawberryPink px-3 py-1 rounded-full gap-1.5 shadow-sm`}>
+                  <Ionicons name="sparkles" size={12} color={COLORS.white} />
+                  <Text style={tw`text-[10px] font-black text-white tracking-wider uppercase`}>
+                    TODAY'S SPECIAL
+                  </Text>
+                </View>
+                <View style={tw`bg-black/35 px-2.5 py-1 rounded-full border border-white/15`}>
+                  <Text style={tw`text-[11px] font-bold text-butterYellow`}>20% OFF COMBO</Text>
+                </View>
               </View>
-              <TouchableOpacity
-                style={tw`bg-strawberryPink px-3.5 py-1.5 rounded-xl shadow-sm`}
-                onPress={() => setSelectedCategory('combo')}
-                activeOpacity={0.85}
-              >
-                <Text style={tw`text-xs font-black text-white`}>Order Now →</Text>
-              </TouchableOpacity>
+
+              <Text style={tw`text-lg font-black text-white mb-1 tracking-tight`}>
+                Double Scoop & Hot Pancake Combo! 🍦🥞
+              </Text>
+              <Text style={tw`text-xs font-medium text-white/85 leading-4 mb-3.5`}>
+                Pair any fresh artisanal ice cream scoop with warm fluffy pancakes. Freshly prepared to order.
+              </Text>
+
+              <View style={tw`flex-row items-center justify-between`}>
+                <View style={tw`flex-row items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-xl border border-white/10`}>
+                  <Text style={tw`text-[11px] font-bold text-white/95`}>
+                    📱 MTN MoMo & Orange Money
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={tw`bg-strawberryPink px-3.5 py-1.5 rounded-xl shadow-sm`}
+                  onPress={() => setSelectedCategory('combo')}
+                  activeOpacity={0.85}
+                >
+                  <Text style={tw`text-xs font-black text-white`}>Order Now →</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Featured Slide Name & 5-Dot Carousel Indicator */}
+              {specialSlideProducts.length > 0 && (
+                <View style={tw`flex-row items-center justify-between mt-3 pt-2.5 border-t border-white/15`}>
+                  <Text style={tw`text-[10px] font-bold text-white/80 flex-1 mr-2`} numberOfLines={1}>
+                    ✨ Featured: {specialSlideProducts[specialSlideIndex]?.name}
+                  </Text>
+                  <View style={tw`flex-row items-center gap-1.5`}>
+                    {specialSlideProducts.map((slideItem, idx) => {
+                      const active = idx === specialSlideIndex;
+                      return (
+                        <TouchableOpacity
+                          key={`dot-${slideItem.id}-${idx}`}
+                          onPress={() => setSpecialSlideIndex(idx)}
+                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                          style={[
+                            tw`h-1.5 rounded-full`,
+                            active ? tw`w-4 bg-butterYellow` : tw`w-1.5 bg-white/45`,
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
             </View>
           </View>
 
