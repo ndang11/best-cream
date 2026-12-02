@@ -43,6 +43,9 @@ import {
 } from '../utils/location';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const BRAND_LOGO = require('../../assets/splash-hero.jpg');
 const CARD_WIDTH = (SCREEN_WIDTH - 44) / 2;
 
 // Cart item type — preserves full customization
@@ -1008,98 +1011,183 @@ export default function DashboardScreen({
   }
 
   const topInset =
-    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) + 12 : 12;
+    Platform.OS === 'android' ? (RNStatusBar.currentHeight || 24) + 10 : 10;
+  const resolvedCustomerName = (displayName || userName || 'Sweet Tooth').trim();
+  const customerInitials =
+    resolvedCustomerName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'BC';
+  const activeOrdersCount = orders.filter((o) =>
+    ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)
+  ).length;
+  const specialOffersCount = menuItems.filter(
+    (m) =>
+      (m.isSpecialOffer || m.category === 'special-offer') &&
+      m.isActive !== false &&
+      m.isArchived !== true
+  ).length;
 
   return (
     <SafeAreaView style={tw`flex-1 bg-pageBg`}>
       <StatusBar style="dark" />
 
-      {/* ── Top Header Bar ── */}
+      {/* ── Top Navigation Bar (Clean Brand Lockup + Quick Actions) ── */}
       <View
         style={[
-          tw`flex-row items-center justify-between px-5 pb-3 bg-white border-b border-borderSubtle`,
-          { paddingTop: topInset },
+          tw`bg-white border-b border-borderSubtle px-5 pb-3.5`,
+          {
+            paddingTop: topInset,
+            shadowColor: '#3E2723',
+            shadowOffset: { width: 0, height: 2 },
+            shadowOpacity: 0.05,
+            shadowRadius: 8,
+            elevation: 3,
+          },
         ]}
       >
-        <View style={tw`flex-row items-center gap-3 flex-1 mr-3`}>
-          <View style={tw`w-11 h-11 rounded-2xl bg-strawberryPinkLight items-center justify-center border border-strawberryPink/20 shadow-sm`}>
-            <Text style={tw`text-2xl`}>🍦</Text>
-          </View>
-          <View style={tw`flex-1`}>
-            <Text style={tw`text-lg font-black text-chocolateBrown tracking-tight`} numberOfLines={1}>
-              {isNewUser ? `${t('welcomeUser')} ${userName}` : `${t('welcomeBackUser')} ${userName}`}
-            </Text>
-            <Text style={tw`text-xs font-semibold text-chocolateBrownLight mt-0.5`} numberOfLines={1}>
-              {t('readyForTreats')}
-            </Text>
-          </View>
-        </View>
-
-        {/* Header Action Buttons (Cart, Notification) */}
-        <View style={tw`flex-row items-center gap-2`}>
-          {/* 1. Cart Button */}
+        <View style={tw`flex-row items-center justify-between`}>
+          {/* Brand Logo + Store Identity */}
           <TouchableOpacity
-            style={tw`w-10 h-10 rounded-2xl bg-surfaceBright items-center justify-center border border-borderSubtle shadow-sm`}
-            onPress={() => setIsCartModalVisible(true)}
-            activeOpacity={0.8}
+            style={tw`flex-row items-center gap-3 flex-1 mr-3`}
+            onPress={() => setActiveTab('menu')}
+            activeOpacity={0.85}
           >
-            <Ionicons name="cart" size={19} color={COLORS.chocolateBrown} />
-            {totalCartCount > 0 && (
-              <View style={tw`absolute -top-1.5 -right-1.5 bg-strawberryPink min-w-5 h-5 rounded-full items-center justify-center px-1 shadow-sm`}>
-                <Text style={tw`text-[10px] font-black text-white`}>{totalCartCount}</Text>
+            <View style={tw`w-10 h-10 rounded-2xl bg-butterYellowLight p-0.5 border border-butterYellow overflow-hidden shadow-sm`}>
+              <Image
+                source={businessSettings?.logoUrl ? { uri: businessSettings.logoUrl } : BRAND_LOGO}
+                style={tw`w-full h-full rounded-xl`}
+                resizeMode="cover"
+              />
+            </View>
+            <View style={tw`flex-1`}>
+              <Text style={tw`text-[15px] font-black text-chocolateBrown tracking-tight`} numberOfLines={1}>
+                {businessSettings?.businessName || 'Best Cream'}
+              </Text>
+              <View style={tw`flex-row items-center gap-1.5 mt-0.5`}>
+                <View style={tw`w-1.5 h-1.5 rounded-full bg-pistachioGreen`} />
+                <Text style={tw`text-[11px] font-semibold text-chocolateBrownMuted`} numberOfLines={1}>
+                  Yaoundé • {businessSettings ? `${businessSettings.openingTime}–${businessSettings.closingTime}` : '08:00–22:00'}
+                </Text>
               </View>
-            )}
+            </View>
           </TouchableOpacity>
 
-          {/* 2. Notification Button */}
-          <TouchableOpacity
-            style={tw`w-10 h-10 rounded-2xl bg-surfaceBright items-center justify-center border border-borderSubtle shadow-sm relative`}
-            onPress={() => {
-              const activeOrders = orders.filter((o) =>
-                ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)
-              );
-              const dealsCount = menuItems.filter(
-                (m) => (m.isSpecialOffer || m.category === 'special-offer') && m.isActive !== false && m.isArchived !== true
-              ).length;
-              const lines: string[] = [];
-              activeOrders.slice(0, 3).forEach((o) => {
-                lines.push(`• Order ${o.id}: ${o.status.replace(/-/g, ' ').toUpperCase()}`);
-              });
-              if (dealsCount > 0) {
-                lines.push(`✨ ${dealsCount} special offer${dealsCount > 1 ? 's' : ''} available today!`);
-              }
-              if (lines.length === 0) {
-                lines.push('No active order updates right now. Browse the menu to place an order!');
-              }
-              Alert.alert('🔔 Notifications', lines.join('\n'));
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="notifications-outline" size={19} color={COLORS.chocolateBrown} />
-            {(orders.some((o) => ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)) ||
-              menuItems.some((m) => m.isSpecialOffer && m.isActive !== false)) && (
-              <View style={tw`absolute top-2 right-2 w-2 h-2 rounded-full bg-strawberryPink`} />
-            )}
-          </TouchableOpacity>
+          {/* Header Action Controls (Cart, Notifications, Profile) */}
+          <View style={tw`flex-row items-center gap-2`}>
+            {/* 1. Cart Button */}
+            <TouchableOpacity
+              style={tw`w-10 h-10 rounded-full bg-surfaceBright items-center justify-center border border-borderSubtle relative`}
+              onPress={() => setIsCartModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="cart-outline" size={19} color={COLORS.chocolateBrown} />
+              {totalCartCount > 0 && (
+                <View style={tw`absolute -top-1 -right-1 bg-strawberryPink min-w-[18px] h-[18px] rounded-full items-center justify-center px-1 border border-white`}>
+                  <Text style={tw`text-[10px] font-black text-white`}>{totalCartCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
 
-          {/* 3. Profile Button */}
-          <TouchableOpacity
-            style={tw`w-10 h-10 rounded-2xl bg-strawberryPink items-center justify-center border border-strawberryPinkDark shadow-sm overflow-hidden`}
-            onPress={() => setActiveTab('profile')}
-            activeOpacity={0.8}
-          >
-            {profilePicture ? (
-              <Image source={{ uri: profilePicture }} style={tw`w-full h-full`} resizeMode="cover" />
-            ) : (
-              <Ionicons name="person" size={19} color={COLORS.chocolateBrown} />
-            )}
-          </TouchableOpacity>
+            {/* 2. Notification Button */}
+            <TouchableOpacity
+              style={tw`w-10 h-10 rounded-full bg-surfaceBright items-center justify-center border border-borderSubtle relative`}
+              onPress={() => {
+                const activeOrders = orders.filter((o) =>
+                  ['pending', 'accepted', 'preparing', 'ready', 'out-for-delivery'].includes(o.status)
+                );
+                const lines: string[] = [];
+                activeOrders.slice(0, 3).forEach((o) => {
+                  lines.push(`• Order ${o.id}: ${o.status.replace(/-/g, ' ').toUpperCase()}`);
+                });
+                if (specialOffersCount > 0) {
+                  lines.push(`✨ ${specialOffersCount} special offer${specialOffersCount > 1 ? 's' : ''} available today!`);
+                }
+                if (lines.length === 0) {
+                  lines.push('No active order updates right now. Browse the menu to place an order!');
+                }
+                Alert.alert('🔔 Notifications', lines.join('\n'));
+              }}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="notifications-outline" size={19} color={COLORS.chocolateBrown} />
+              {(activeOrdersCount > 0 || specialOffersCount > 0) && (
+                <View style={tw`absolute top-2 right-2.5 w-2 h-2 rounded-full bg-strawberryPink border border-white`} />
+              )}
+            </TouchableOpacity>
+
+            {/* 3. Profile Avatar Button */}
+            <TouchableOpacity
+              style={[
+                tw`w-10 h-10 rounded-full bg-strawberryPinkLight items-center justify-center border-2 overflow-hidden`,
+                activeTab === 'profile' ? tw`border-chocolateBrown` : tw`border-strawberryPink`,
+              ]}
+              onPress={() => setActiveTab('profile')}
+              activeOpacity={0.8}
+            >
+              {profilePicture ? (
+                <Image source={{ uri: profilePicture }} style={tw`w-full h-full`} resizeMode="cover" />
+              ) : (
+                <Text style={tw`text-xs font-black text-chocolateBrown`}>{customerInitials}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
+      {/* ── Dedicated Welcome Banner (Full Width, Unclipped Display on Home Tab) ── */}
+      {activeTab === 'menu' && (
+        <View
+          style={[
+            tw`mx-4 mt-3 bg-white rounded-3xl px-4 py-3.5 border border-borderSubtle`,
+            {
+              shadowColor: '#3E2723',
+              shadowOffset: { width: 0, height: 3 },
+              shadowOpacity: 0.05,
+              shadowRadius: 10,
+              elevation: 2,
+            },
+          ]}
+        >
+          <View style={tw`flex-row items-center justify-between`}>
+            <View style={tw`flex-row items-center gap-1.5 bg-butterYellowLight px-2.5 py-1 rounded-full border border-butterYellow/60`}>
+              <Ionicons name="sparkles" size={11} color={COLORS.chocolateBrown} />
+              <Text style={tw`text-[10px] font-black text-chocolateBrown uppercase tracking-wider`}>
+                {isNewUser ? t('welcomeUser') : t('welcomeBackUser')}
+              </Text>
+            </View>
+
+            {activeOrdersCount > 0 && (
+              <TouchableOpacity
+                style={tw`flex-row items-center gap-1.5 bg-pistachioGreenLight px-2.5 py-1 rounded-full border border-pistachioGreen/40`}
+                onPress={() => setActiveTab('orders')}
+                activeOpacity={0.8}
+              >
+                <View style={tw`w-1.5 h-1.5 rounded-full bg-pistachioGreen`} />
+                <Text style={tw`text-[10px] font-black text-chocolateBrown`}>
+                  {activeOrdersCount} Active
+                </Text>
+                <Ionicons name="chevron-forward" size={11} color={COLORS.chocolateBrown} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <Text
+            style={tw`text-xl font-black text-chocolateBrown tracking-tight mt-2`}
+            numberOfLines={2}
+          >
+            {resolvedCustomerName}
+          </Text>
+          <Text style={tw`text-xs font-semibold text-chocolateBrownLight mt-0.5`}>
+            {t('readyForTreats')}
+          </Text>
+        </View>
+      )}
+
       {/* ── Prominent Location Bar (Yaoundé Store & Delivery Destination) ── */}
       <TouchableOpacity
-        style={tw`flex-row items-center justify-between bg-white mx-4 mt-3 mb-2 px-3.5 py-2.5 rounded-2xl border border-borderSubtle shadow-sm`}
+        style={tw`flex-row items-center justify-between bg-white mx-4 mt-2.5 mb-2 px-3.5 py-2.5 rounded-2xl border border-borderSubtle shadow-sm`}
         onPress={() => setIsLocationModalVisible(true)}
         activeOpacity={0.8}
       >
@@ -1139,7 +1227,7 @@ export default function DashboardScreen({
       {activeTab === 'menu' && (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={tw`px-5 pt-2 pb-28`}
+          contentContainerStyle={tw`px-5 pt-2 pb-32`}
         >
           {/* Search Bar */}
           <View style={tw`flex-row items-center bg-white rounded-2xl px-4 py-3 my-2 border border-borderSubtle shadow-md`}>
@@ -1741,7 +1829,7 @@ export default function DashboardScreen({
       {activeTab === 'orders' && (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={tw`px-5 pt-3 pb-28`}
+          contentContainerStyle={tw`px-5 pt-3 pb-32`}
           refreshControl={
             <RefreshControl
               refreshing={refreshingOrders}
@@ -2325,7 +2413,7 @@ export default function DashboardScreen({
       {activeTab === 'deals' && (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={tw`px-5 pt-3 pb-28`}
+          contentContainerStyle={tw`px-5 pt-3 pb-32`}
         >
           <Text style={tw`text-xl font-black text-chocolateBrown`}>Special Offers 🌟</Text>
           <Text style={tw`text-xs text-chocolateBrownLight mt-0.5 mb-4`}>
@@ -2434,7 +2522,7 @@ export default function DashboardScreen({
       {activeTab === 'profile' && (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={tw`px-5 pt-3 pb-28`}
+          contentContainerStyle={tw`px-5 pt-3 pb-32`}
         >
           {/* 🌟 Profile Card Header with Gelato Hero Glow */}
           <View style={tw`bg-white rounded-3xl p-6 items-center mb-4 border border-borderSubtle shadow-sm`}>
@@ -2771,7 +2859,19 @@ export default function DashboardScreen({
 
       {/* ── Floating Cart Checkout Bar (When Cart Has Items) ── */}
       {totalCartCount > 0 && activeTab === 'menu' && (
-        <View style={tw`absolute bottom-20 left-4 right-4 bg-chocolateBrown rounded-2xl p-3 shadow-2xl flex-row items-center justify-between`}>
+        <View
+          style={[
+            tw`absolute left-4 right-4 bg-chocolateBrown rounded-2xl p-3 flex-row items-center justify-between`,
+            {
+              bottom: 88,
+              shadowColor: '#3E2723',
+              shadowOffset: { width: 0, height: 8 },
+              shadowOpacity: 0.2,
+              shadowRadius: 14,
+              elevation: 10,
+            },
+          ]}
+        >
           <View style={tw`flex-row items-center gap-3 ml-1`}>
             <View style={tw`w-10 h-10 rounded-xl bg-strawberryPink items-center justify-center shadow-sm`}>
               <Ionicons name="cart" size={19} color={COLORS.white} />
@@ -2796,96 +2896,93 @@ export default function DashboardScreen({
         </View>
       )}
 
-      {/* ── Bottom Navigation Bar ── */}
-      {/* Background: Pure Crisp White | Subtle Top Border | Selected: Strawberry Pink */}
-      <View style={tw`absolute bottom-0 left-0 right-0 h-16 bg-white border-t border-borderSubtle flex-row items-center justify-around shadow-lg`}>
-        <TouchableOpacity
-          style={tw`items-center justify-center py-1 px-3`}
-          onPress={() => setActiveTab('menu')}
-          activeOpacity={0.7}
-        >
-          <View style={[tw`p-1 rounded-xl`, activeTab === 'menu' && tw`bg-strawberryPinkLight`]}>
-            <Ionicons
-              name={activeTab === 'menu' ? 'ice-cream' : 'ice-cream-outline'}
-              size={20}
-              color={activeTab === 'menu' ? COLORS.strawberryPink : COLORS.chocolateBrownMuted}
-            />
-          </View>
-          <Text
-            style={[
-              tw`text-[10px] font-bold text-chocolateBrownMuted mt-0.5`,
-              activeTab === 'menu' && tw`text-strawberryPink font-black`,
-            ]}
-          >
-            {t('menuNav')}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={tw`items-center justify-center py-1 px-3`}
-          onPress={() => setActiveTab('orders')}
-          activeOpacity={0.7}
-        >
-          <View style={[tw`p-1 rounded-xl`, activeTab === 'orders' && tw`bg-strawberryPinkLight`]}>
-            <Ionicons
-              name={activeTab === 'orders' ? 'receipt' : 'receipt-outline'}
-              size={20}
-              color={activeTab === 'orders' ? COLORS.strawberryPink : COLORS.chocolateBrownMuted}
-            />
-          </View>
-          <Text
-            style={[
-              tw`text-[10px] font-bold text-chocolateBrownMuted mt-0.5`,
-              activeTab === 'orders' && tw`text-strawberryPink font-black`,
-            ]}
-          >
-            {t('ordersNav')}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={tw`items-center justify-center py-1 px-3`}
-          onPress={() => setActiveTab('deals')}
-          activeOpacity={0.7}
-        >
-          <View style={[tw`p-1 rounded-xl`, activeTab === 'deals' && tw`bg-strawberryPinkLight`]}>
-            <Ionicons
-              name={activeTab === 'deals' ? 'pricetag' : 'pricetag-outline'}
-              size={20}
-              color={activeTab === 'deals' ? COLORS.strawberryPink : COLORS.chocolateBrownMuted}
-            />
-          </View>
-          <Text
-            style={[
-              tw`text-[10px] font-bold text-chocolateBrownMuted mt-0.5`,
-              activeTab === 'deals' && tw`text-strawberryPink font-black`,
-            ]}
-          >
-            {t('dealsNav')}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={tw`items-center justify-center py-1 px-3`}
-          onPress={() => setActiveTab('profile')}
-          activeOpacity={0.7}
-        >
-          <View style={[tw`p-1 rounded-xl`, activeTab === 'profile' && tw`bg-strawberryPinkLight`]}>
-            <Ionicons
-              name={activeTab === 'profile' ? 'person' : 'person-outline'}
-              size={20}
-              color={activeTab === 'profile' ? COLORS.strawberryPink : COLORS.chocolateBrownMuted}
-            />
-          </View>
-          <Text
-            style={[
-              tw`text-[10px] font-bold text-chocolateBrownMuted mt-0.5`,
-              activeTab === 'profile' && tw`text-strawberryPink font-black`,
-            ]}
-          >
-            {t('profileNav')}
-          </Text>
-        </TouchableOpacity>
+      {/* ── Floating Bottom Navigation Dock ── */}
+      <View
+        style={[
+          tw`absolute bottom-3 left-4 right-4 bg-white rounded-3xl border border-borderSubtle px-2 py-2 flex-row items-center justify-between`,
+          {
+            shadowColor: '#3E2723',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.1,
+            shadowRadius: 16,
+            elevation: 10,
+          },
+        ]}
+      >
+        {(
+          [
+            {
+              key: 'menu',
+              label: t('menuNav'),
+              activeIcon: 'ice-cream',
+              inactiveIcon: 'ice-cream-outline',
+              badgeCount: 0,
+              showDot: false,
+            },
+            {
+              key: 'orders',
+              label: t('ordersNav'),
+              activeIcon: 'receipt',
+              inactiveIcon: 'receipt-outline',
+              badgeCount: activeOrdersCount,
+              showDot: false,
+            },
+            {
+              key: 'deals',
+              label: t('dealsNav'),
+              activeIcon: 'pricetag',
+              inactiveIcon: 'pricetag-outline',
+              badgeCount: 0,
+              showDot: specialOffersCount > 0,
+            },
+            {
+              key: 'profile',
+              label: t('profileNav'),
+              activeIcon: 'person',
+              inactiveIcon: 'person-outline',
+              badgeCount: 0,
+              showDot: false,
+            },
+          ] as const
+        ).map((item) => {
+          const isActive = activeTab === item.key;
+          return (
+            <TouchableOpacity
+              key={item.key}
+              style={[
+                tw`flex-1 items-center justify-center py-1.5 rounded-2xl relative`,
+                isActive && tw`bg-strawberryPinkLight`,
+              ]}
+              onPress={() => setActiveTab(item.key)}
+              activeOpacity={0.75}
+            >
+              <View style={tw`relative`}>
+                <Ionicons
+                  name={isActive ? item.activeIcon : item.inactiveIcon}
+                  size={20}
+                  color={isActive ? COLORS.strawberryPink : COLORS.chocolateBrownMuted}
+                />
+                {item.badgeCount > 0 && (
+                  <View style={tw`absolute -top-1.5 -right-2.5 bg-strawberryPink min-w-[16px] h-[16px] rounded-full items-center justify-center px-1 border border-white`}>
+                    <Text style={tw`text-[9px] font-black text-white`}>{item.badgeCount}</Text>
+                  </View>
+                )}
+                {item.showDot && item.badgeCount === 0 && (
+                  <View style={tw`absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-butterYellow border border-white`} />
+                )}
+              </View>
+              <Text
+                style={[
+                  tw`text-[10px] font-bold text-chocolateBrownMuted mt-0.5`,
+                  isActive && tw`text-strawberryPink font-black`,
+                ]}
+                numberOfLines={1}
+              >
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* ── Cart & Payment Modal (MTN MoMo & Orange Money) ── */}
