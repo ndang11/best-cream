@@ -79,28 +79,32 @@ export default function SalesScreen({
   // Fetch live orders
   const fetchOrders = useCallback(async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/orders`);
+      const res = await fetch(`${apiUrl}/api/orders`, {
+        headers: { Authorization: `Bearer ${authTokenValue}` },
+      });
       const json: ApiResponse<Order[]> = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setOrders(json.data);
       }
     } catch {
-      // Offline fallback
+      // Live data only
     }
-  }, [apiUrl]);
+  }, [apiUrl, authTokenValue]);
 
   // Fetch menu items
   const fetchMenu = useCallback(async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/menu`);
+      const res = await fetch(`${apiUrl}/api/menu`, {
+        headers: { Authorization: `Bearer ${authTokenValue}` },
+      });
       const json: ApiResponse<MenuItem[]> = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setMenuItems(json.data);
       }
     } catch {
-      // Offline fallback
+      // Live data only
     }
-  }, [apiUrl]);
+  }, [apiUrl, authTokenValue]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -264,25 +268,11 @@ export default function SalesScreen({
       } else {
         throw new Error(json.message || 'Error creating order');
       }
-    } catch {
-      // Local fallback creation
-      const fallbackOrder: Order = {
-        id: `POS-${Date.now().toString().slice(-4)}`,
-        items: orderItems,
-        totalAmount: posTotal,
-        paymentMethod: paymentMethod === 'cash' ? 'cash' as any : paymentMethod,
-        phoneNumber: customerPhone || '+237 600 000 000',
-        customerName: customerName.trim() || 'Counter Walk-in Customer',
-        orderType: 'pickup',
-        status: 'completed',
-        createdAt: new Date().toISOString(),
-        paymentStatus: 'paid',
-      };
-      setOrders((prev) => [fallbackOrder, ...prev]);
-      setPosCart([]);
-      setCustomerName('');
-      setCustomerPhone('');
-      Alert.alert('Sale Recorded 🎉', `Ticket ${fallbackOrder.id} logged successfully!`);
+    } catch (err: any) {
+      Alert.alert(
+        'Order Not Recorded',
+        err?.message || 'Could not save walk-in order to live server. Please check connection and retry.'
+      );
     } finally {
       setIsSubmittingPos(false);
     }

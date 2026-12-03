@@ -35,54 +35,15 @@ export default function StaffScreen({ apiUrl, staffName = 'Staff Member', authTo
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/orders`);
+      const res = await fetch(`${apiUrl}/api/orders`, {
+        headers: { Authorization: `Bearer ${staffToken}` },
+      });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setOrders(json.data);
       }
     } catch {
-      // Demo fallback orders
-      setOrders([
-        {
-          id: 'ORD-9901',
-          items: [
-            {
-              id: 'item-1',
-              menuItemId: '1',
-              name: 'Vanilla Bean Bliss',
-              price: 2500,
-              quantity: 2,
-              category: 'ice-cream',
-              flavor: 'Pure Madagascar Vanilla',
-              specialNotes: 'Extra sprinkles if possible',
-            },
-          ],
-          totalAmount: 5000,
-          paymentMethod: 'mtn-momo',
-          phoneNumber: '+237 670 000 111',
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'ORD-9902',
-          items: [
-            {
-              id: 'item-2',
-              menuItemId: '2',
-              name: 'Classic Fluffy Pancake Stack',
-              price: 3500,
-              quantity: 1,
-              category: 'pancake',
-              specialNotes: 'Warm maple syrup on side',
-            },
-          ],
-          totalAmount: 3500,
-          paymentMethod: 'orange-money',
-          phoneNumber: '+237 690 222 333',
-          status: 'accepted',
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      // Live data only — keep existing orders state
     } finally {
       setLoading(false);
       setRefreshing(false);

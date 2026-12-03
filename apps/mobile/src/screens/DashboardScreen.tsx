@@ -23,6 +23,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import type { MenuItem, ApiResponse, Order, ProductCategory, DailyMenu, BusinessSettings } from '@best-cream/shared';
+import { resolveOfferDetails } from '@best-cream/shared';
 import ProductDetailsScreen, { CustomizedOrderItem } from './ProductDetailsScreen';
 import YaoundeMapView from '../components/YaoundeMapView';
 import OrderTrackingModal from '../components/OrderTrackingModal';
@@ -264,11 +265,11 @@ export default function DashboardScreen({
 
       const res = await fetch(`${apiUrl}/api/menu`);
       const json: ApiResponse<MenuItem[]> = await res.json();
-      if (json.success) {
+      if (json.success && Array.isArray(json.data)) {
         setMenuItems(json.data);
       }
     } catch {
-      setMenuItems(FALLBACK_MENU);
+      // Live data only — keep empty or previously fetched menu
     } finally {
       setLoading(false);
     }
@@ -280,11 +281,11 @@ export default function DashboardScreen({
       const query = userEmail ? `?customerEmail=${encodeURIComponent(userEmail)}` : '';
       const res = await fetch(`${apiUrl}/api/orders${query}`);
       const json: ApiResponse<Order[]> = await res.json();
-      if (json.success) {
+      if (json.success && Array.isArray(json.data)) {
         setOrders(json.data);
       }
     } catch {
-      setOrders(FALLBACK_ORDERS);
+      // Live data only — no mock fallback orders
     } finally {
       setRefreshingOrders(false);
     }
@@ -397,7 +398,7 @@ export default function DashboardScreen({
     fetchSettings();
   }, []);
 
-  // Real-time Socket.IO updates for customer orders & store settings
+  // Real-time Socket.IO updates for customer orders, live menu/offers & store settings
   useEffect(() => {
     const unsubStatus = onSocketEvent<Order>('order:status_updated', (updated) => {
       setOrders((prev) =>
@@ -411,9 +412,15 @@ export default function DashboardScreen({
         setBusinessSettings(updatedSettings);
       }
     });
+    const unsubMenu = onSocketEvent<MenuItem[]>('menu:updated', (updatedMenu) => {
+      if (Array.isArray(updatedMenu)) {
+        setMenuItems(updatedMenu);
+      }
+    });
     return () => {
       unsubStatus();
       unsubSettings();
+      unsubMenu();
     };
   }, []);
 
@@ -431,15 +438,19 @@ export default function DashboardScreen({
 
   const cartDeliveryFee = orderType === 'pickup' ? 0 : (locationResult?.tier.fee ?? 0);
 
-  // Simple add (from menu list, without customization)
-  const addToCartSimple = (id: string) => {
+  // Simple add (from menu list or offer quick-claim, honoring live offer discount)
+  const addToCartSimple = (id: string, offerNote?: string) => {
     const item = menuItems.find((m) => m.id === id);
-    if (!item) return;
+    if (!item || !item.inStock) return;
+    const offer = resolveOfferDetails(item);
+    const noteText = offerNote || (offer.isOffer ? `${offer.badgeText}: ${offer.promoSummary}` : undefined);
     setCart((prev) => {
-      const existing = prev.find((ci) => ci.menuItemId === id);
+      const existing = prev.find((ci) => ci.menuItemId === id && (ci.specialNotes || '') === (noteText || ''));
       if (existing) {
         return prev.map((ci) =>
-          ci.menuItemId === id ? { ...ci, quantity: ci.quantity + 1 } : ci
+          ci.menuItemId === id && (ci.specialNotes || '') === (noteText || '')
+            ? { ...ci, quantity: ci.quantity + 1 }
+            : ci
         );
       }
       return [
@@ -447,14 +458,32 @@ export default function DashboardScreen({
         {
           menuItemId: item.id,
           name: item.name,
-          price: item.price,
+          price: offer.offerPrice,
           quantity: 1,
           flavor: item.flavor,
           category: item.category,
+          specialNotes: noteText,
           selectedToppings: [],
         },
       ];
     });
+  };
+
+  const claimSpecialOffer = (deal: MenuItem) => {
+    if (!deal.inStock) {
+      Alert.alert('Sold Out', 'Sorry, this special offer is currently sold out.');
+      return;
+    }
+    const offer = resolveOfferDetails(deal);
+    addToCartSimple(deal.id, `${offer.badgeText} — ${offer.promoSummary}`);
+    Alert.alert(
+      'Offer Added to Cart 🎉',
+      `${deal.name} (${offer.offerPrice.toLocaleString()} XAF${offer.savingsAmount > 0 ? ` • Saved ${offer.savingsAmount.toLocaleString()} XAF` : ''}) added to your cart.`,
+      [
+        { text: 'Keep Browsing', style: 'cancel' },
+        { text: 'View Cart & Pay', onPress: () => setIsCartModalVisible(true) },
+      ]
+    );
   };
 
   const removeFromCartSimple = (id: string) => {
@@ -1062,22 +1091,14 @@ export default function DashboardScreen({
   ).length;
 
   const specialSlideProducts = useMemo(() => {
-    const source = menuItems.length > 0 ? menuItems : FALLBACK_MENU;
-    const withImages = source.filter(
+    const withImages = menuItems.filter(
       (m) => Boolean(m.imageUrl) && m.isActive !== false && m.isArchived !== true
     );
     const prioritized = [
-      ...withImages.filter((m) => m.isSpecialOffer || m.category === 'combo' || m.category === 'special-offer'),
-      ...withImages.filter((m) => !m.isSpecialOffer && m.category !== 'combo' && m.category !== 'special-offer'),
+      ...withImages.filter((m) => m.isSpecialOffer || m.category === 'special-offer' || m.category === 'combo'),
+      ...withImages.filter((m) => !m.isSpecialOffer && m.category !== 'special-offer' && m.category !== 'combo'),
     ];
-    const combined = [...prioritized];
-    for (const fallback of FALLBACK_MENU) {
-      if (combined.length >= 5) break;
-      if (fallback.imageUrl && !combined.some((item) => item.id === fallback.id || item.imageUrl === fallback.imageUrl)) {
-        combined.push(fallback);
-      }
-    }
-    return combined.slice(0, 5);
+    return prioritized.slice(0, 5);
   }, [menuItems]);
 
   useEffect(() => {
@@ -1549,67 +1570,94 @@ export default function DashboardScreen({
               />
             </View>
 
-            {/* Foreground Card Content */}
-            <View style={tw`p-5 relative`}>
-              <View style={tw`flex-row items-center justify-between mb-2.5`}>
-                <View style={tw`flex-row items-center bg-strawberryPink px-3 py-1 rounded-full gap-1.5 shadow-sm`}>
-                  <Ionicons name="sparkles" size={12} color={COLORS.white} />
-                  <Text style={tw`text-[10px] font-black text-white tracking-wider uppercase`}>
-                    TODAY'S SPECIAL
-                  </Text>
-                </View>
-                <View style={tw`bg-black/35 px-2.5 py-1 rounded-full border border-white/15`}>
-                  <Text style={tw`text-[11px] font-bold text-butterYellow`}>20% OFF COMBO</Text>
-                </View>
-              </View>
-
-              <Text style={tw`text-lg font-black text-white mb-1 tracking-tight`}>
-                Double Scoop & Hot Pancake Combo! 🍦🥞
-              </Text>
-              <Text style={tw`text-xs font-medium text-white/85 leading-4 mb-3.5`}>
-                Pair any fresh artisanal ice cream scoop with warm fluffy pancakes. Freshly prepared to order.
-              </Text>
-
-              <View style={tw`flex-row items-center justify-between`}>
-                <View style={tw`flex-row items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-xl border border-white/10`}>
-                  <Text style={tw`text-[11px] font-bold text-white/95`}>
-                    📱 MTN MoMo & Orange Money
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={tw`bg-strawberryPink px-3.5 py-1.5 rounded-xl shadow-sm`}
-                  onPress={() => setSelectedCategory('combo')}
-                  activeOpacity={0.85}
-                >
-                  <Text style={tw`text-xs font-black text-white`}>Order Now →</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Featured Slide Name & 5-Dot Carousel Indicator */}
-              {specialSlideProducts.length > 0 && (
-                <View style={tw`flex-row items-center justify-between mt-3 pt-2.5 border-t border-white/15`}>
-                  <Text style={tw`text-[10px] font-bold text-white/80 flex-1 mr-2`} numberOfLines={1}>
-                    ✨ Featured: {specialSlideProducts[specialSlideIndex]?.name}
-                  </Text>
-                  <View style={tw`flex-row items-center gap-1.5`}>
-                    {specialSlideProducts.map((slideItem, idx) => {
-                      const active = idx === specialSlideIndex;
-                      return (
-                        <TouchableOpacity
-                          key={`dot-${slideItem.id}-${idx}`}
-                          onPress={() => setSpecialSlideIndex(idx)}
-                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                          style={[
-                            tw`h-1.5 rounded-full`,
-                            active ? tw`w-4 bg-butterYellow` : tw`w-1.5 bg-white/45`,
-                          ]}
-                        />
-                      );
-                    })}
+            {/* Foreground Card Content (Live from Featured Special Offer) */}
+            {(() => {
+              const featuredItem =
+                specialSlideProducts[specialSlideIndex] ||
+                menuItems.find((m) => (m.isSpecialOffer || m.category === 'special-offer') && m.isActive !== false && m.isArchived !== true) ||
+                specialSlideProducts[0];
+              const featuredOffer = featuredItem ? resolveOfferDetails(featuredItem) : null;
+              return (
+                <View style={tw`p-5 relative`}>
+                  <View style={tw`flex-row items-center justify-between mb-2.5`}>
+                    <View style={tw`flex-row items-center bg-strawberryPink px-3 py-1 rounded-full gap-1.5 shadow-sm`}>
+                      <Ionicons name="sparkles" size={12} color={COLORS.white} />
+                      <Text style={tw`text-[10px] font-black text-white tracking-wider uppercase`}>
+                        TODAY'S SPECIAL
+                      </Text>
+                    </View>
+                    {featuredOffer?.isOffer ? (
+                      <View style={tw`bg-black/35 px-2.5 py-1 rounded-full border border-white/15`}>
+                        <Text style={tw`text-[11px] font-bold text-butterYellow`}>
+                          {featuredOffer.badgeText}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
+
+                  <Text style={tw`text-lg font-black text-white mb-1 tracking-tight`} numberOfLines={2}>
+                    {featuredItem ? featuredItem.name : 'Artisanal Ice Cream & Hot Pancakes'}
+                  </Text>
+                  <Text style={tw`text-xs font-medium text-white/85 leading-4 mb-3.5`} numberOfLines={2}>
+                    {featuredOffer?.promoSummary ||
+                      'Explore today’s freshly prepared artisanal treats and live store offers.'}
+                  </Text>
+
+                  <View style={tw`flex-row items-center justify-between`}>
+                    <View style={tw`flex-row items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-xl border border-white/10`}>
+                      {featuredOffer && featuredOffer.originalPrice && featuredOffer.originalPrice > featuredOffer.offerPrice ? (
+                        <Text style={tw`text-[10px] font-bold text-white/60 line-through`}>
+                          {featuredOffer.originalPrice.toLocaleString()} XAF
+                        </Text>
+                      ) : null}
+                      <Text style={tw`text-[11px] font-black text-white/95`}>
+                        {featuredOffer
+                          ? `${featuredOffer.offerPrice.toLocaleString()} XAF`
+                          : '📱 MTN MoMo & Orange Money'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={tw`bg-strawberryPink px-3.5 py-1.5 rounded-xl shadow-sm`}
+                      onPress={() => {
+                        if (featuredItem) {
+                          setSelectedProductForDetails(featuredItem);
+                        } else {
+                          setActiveTab('deals');
+                        }
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={tw`text-xs font-black text-white`}>Order Now →</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Featured Slide Name & 5-Dot Carousel Indicator */}
+                  {specialSlideProducts.length > 0 && (
+                    <View style={tw`flex-row items-center justify-between mt-3 pt-2.5 border-t border-white/15`}>
+                      <Text style={tw`text-[10px] font-bold text-white/80 flex-1 mr-2`} numberOfLines={1}>
+                        ✨ Featured: {specialSlideProducts[specialSlideIndex]?.name}
+                      </Text>
+                      <View style={tw`flex-row items-center gap-1.5`}>
+                        {specialSlideProducts.map((slideItem, idx) => {
+                          const active = idx === specialSlideIndex;
+                          return (
+                            <TouchableOpacity
+                              key={`dot-${slideItem.id}-${idx}`}
+                              onPress={() => setSpecialSlideIndex(idx)}
+                              hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                              style={[
+                                tw`h-1.5 rounded-full`,
+                                active ? tw`w-4 bg-butterYellow` : tw`w-1.5 bg-white/45`,
+                              ]}
+                            />
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
                 </View>
-              )}
-            </View>
+              );
+            })()}
           </View>
 
           {/* Category Filter Pills */}
@@ -1836,6 +1884,7 @@ export default function DashboardScreen({
           ) : (
             <View style={tw`flex-row flex-wrap justify-between mt-1`}>
               {filteredProducts.map((product) => {
+                const offerInfo = resolveOfferDetails(product);
                 const qtyInCart = cart
                   .filter((ci) => ci.menuItemId === product.id)
                   .reduce((sum, ci) => sum + ci.quantity, 0);
@@ -1895,9 +1944,16 @@ export default function DashboardScreen({
                       {/* Compact Price & Add to Cart Row */}
                       <View style={tw`flex-row items-center justify-between mt-2 pt-1.5 border-t border-borderSubtle`}>
                         <View>
-                          <Text style={tw`text-xs font-black text-chocolateBrown`}>
-                            {product.price.toLocaleString()} XAF
-                          </Text>
+                          <View style={tw`flex-row items-center gap-1`}>
+                            <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                              {offerInfo.offerPrice.toLocaleString()} XAF
+                            </Text>
+                            {offerInfo.originalPrice && offerInfo.originalPrice > offerInfo.offerPrice ? (
+                              <Text style={tw`text-[9px] font-bold text-chocolateBrownMuted line-through`}>
+                                {offerInfo.originalPrice.toLocaleString()}
+                              </Text>
+                            ) : null}
+                          </View>
                           <View style={tw`flex-row items-center gap-1 mt-0.5`}>
                             <View style={[tw`w-1.5 h-1.5 rounded-full`, product.inStock ? tw`bg-pistachioGreen` : tw`bg-errorRed`]} />
                             <Text
@@ -2579,70 +2635,170 @@ export default function DashboardScreen({
 
             return specialItems.map((deal, idx) => {
               const isYellow = idx % 2 === 0;
+              const offer = resolveOfferDetails(deal);
               return (
-                <TouchableOpacity
+                <View
                   key={deal.id}
-                  activeOpacity={0.9}
-                  onPress={() => setSelectedProductForDetails(deal)}
                   style={[
-                    tw`rounded-3xl p-4 mb-4 border shadow-sm`,
-                    isYellow
-                      ? tw`bg-butterYellowLight border-butterYellow`
-                      : tw`bg-strawberryPinkLight border-strawberryPink/30`,
+                    tw`rounded-3xl mb-4 border shadow-sm overflow-hidden bg-white`,
+                    isYellow ? tw`border-butterYellow` : tw`border-strawberryPink/40`,
                   ]}
                 >
-                  <View style={tw`flex-row justify-between items-center mb-2`}>
-                    <View
-                      style={[
-                        tw`flex-row items-center gap-1 px-2.5 py-1 rounded-xl`,
-                        isYellow ? tw`bg-butterYellow` : tw`bg-strawberryPink`,
-                      ]}
-                    >
-                      <Ionicons
-                        name={isYellow ? 'flame' : 'gift'}
-                        size={14}
-                        color={isYellow ? COLORS.chocolateBrown : COLORS.white}
-                      />
-                      <Text
-                        style={[
-                          tw`text-xs font-black uppercase`,
-                          isYellow ? tw`text-chocolateBrown` : tw`text-white`,
-                        ]}
-                      >
-                        {deal.offerTag || 'SPECIAL OFFER'}
-                      </Text>
-                    </View>
-                    <Text style={tw`text-base font-black text-chocolateBrown`}>
-                      {deal.price.toLocaleString()} XAF
-                    </Text>
-                  </View>
-
-                  <Text style={tw`text-lg font-black text-chocolateBrown mb-1`}>{deal.name}</Text>
-                  <Text style={tw`text-xs text-chocolateBrownLight leading-4 mb-3`}>
-                    {deal.description || deal.flavor}
-                  </Text>
-
-                  <View style={tw`flex-row items-center justify-between`}>
+                  {/* Offer Image Header */}
+                  {deal.imageUrl ? (
                     <TouchableOpacity
-                      style={tw`flex-row items-center gap-1.5 bg-white px-3.5 py-2 rounded-xl shadow-sm`}
+                      activeOpacity={0.9}
                       onPress={() => setSelectedProductForDetails(deal)}
+                      style={tw`w-full h-40 bg-vanillaCreamDark relative`}
                     >
-                      <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>
-                        {deal.inStock ? 'Customize & Order' : 'Sold Out'}
-                      </Text>
-                      <Feather name="arrow-right" size={14} color={COLORS.chocolateBrown} />
+                      <Image source={{ uri: deal.imageUrl }} style={tw`w-full h-full`} resizeMode="cover" />
+                      <View style={tw`absolute top-3 left-3 flex-row items-center gap-1.5`}>
+                        <View
+                          style={[
+                            tw`flex-row items-center gap-1 px-2.5 py-1 rounded-xl shadow-sm`,
+                            isYellow ? tw`bg-butterYellow` : tw`bg-strawberryPink`,
+                          ]}
+                        >
+                          <Ionicons
+                            name={isYellow ? 'flame' : 'gift'}
+                            size={13}
+                            color={isYellow ? COLORS.chocolateBrown : COLORS.white}
+                          />
+                          <Text
+                            style={[
+                              tw`text-[10px] font-black uppercase`,
+                              isYellow ? tw`text-chocolateBrown` : tw`text-white`,
+                            ]}
+                          >
+                            {offer.badgeText}
+                          </Text>
+                        </View>
+                        {offer.savingsAmount > 0 && (
+                          <View style={tw`bg-pistachioGreen px-2.5 py-1 rounded-xl shadow-sm`}>
+                            <Text style={tw`text-[10px] font-black text-white`}>
+                              SAVE {offer.savingsAmount.toLocaleString()} XAF
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      {deal.rating !== undefined && (
+                        <View style={tw`absolute top-3 right-3 flex-row items-center gap-1 bg-white/95 px-2.5 py-1 rounded-full shadow-sm`}>
+                          <Ionicons name="star" size={12} color="#F59E0B" />
+                          <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                            {deal.rating.toFixed(1)}
+                          </Text>
+                        </View>
+                      )}
                     </TouchableOpacity>
+                  ) : null}
 
-                    {deal.rating !== undefined && (
-                      <View style={tw`flex-row items-center gap-1 bg-white/80 px-2.5 py-1 rounded-xl`}>
-                        <Ionicons name="star" size={12} color="#F59E0B" />
-                        <Text style={tw`text-xs font-black text-chocolateBrown`}>
-                          {deal.rating.toFixed(1)}
-                        </Text>
+                  <View
+                    style={[
+                      tw`p-4`,
+                      isYellow ? tw`bg-butterYellowLight/50` : tw`bg-strawberryPinkLight/35`,
+                    ]}
+                  >
+                    {!deal.imageUrl && (
+                      <View style={tw`flex-row justify-between items-center mb-2`}>
+                        <View
+                          style={[
+                            tw`flex-row items-center gap-1 px-2.5 py-1 rounded-xl`,
+                            isYellow ? tw`bg-butterYellow` : tw`bg-strawberryPink`,
+                          ]}
+                        >
+                          <Ionicons
+                            name={isYellow ? 'flame' : 'gift'}
+                            size={14}
+                            color={isYellow ? COLORS.chocolateBrown : COLORS.white}
+                          />
+                          <Text
+                            style={[
+                              tw`text-xs font-black uppercase`,
+                              isYellow ? tw`text-chocolateBrown` : tw`text-white`,
+                            ]}
+                          >
+                            {offer.badgeText}
+                          </Text>
+                        </View>
+                        {offer.savingsAmount > 0 && (
+                          <View style={tw`bg-pistachioGreen px-2 py-0.5 rounded-lg`}>
+                            <Text style={tw`text-[10px] font-black text-white`}>
+                              Save {offer.savingsAmount.toLocaleString()} XAF
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     )}
+
+                    {/* Title, Flavor & Live Offer Price */}
+                    <View style={tw`flex-row items-start justify-between gap-2`}>
+                      <View style={tw`flex-1`}>
+                        <Text style={tw`text-lg font-black text-chocolateBrown`} numberOfLines={2}>
+                          {deal.name}
+                        </Text>
+                        <Text style={tw`text-xs font-bold text-strawberryPink mt-0.5`}>
+                          {deal.flavor}
+                        </Text>
+                      </View>
+                      <View style={tw`items-end`}>
+                        {offer.originalPrice && offer.originalPrice > offer.offerPrice ? (
+                          <Text style={tw`text-xs font-bold text-chocolateBrownMuted line-through`}>
+                            {offer.originalPrice.toLocaleString()} XAF
+                          </Text>
+                        ) : null}
+                        <Text style={tw`text-base font-black text-chocolateBrown`}>
+                          {offer.offerPrice.toLocaleString()} XAF
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Offer Description Box (What's included & promo terms) */}
+                    <View style={tw`bg-white rounded-2xl p-3 mt-3 mb-3 border border-borderSubtle`}>
+                      <Text style={tw`text-[10px] font-black text-chocolateBrownMuted uppercase tracking-wider mb-1`}>
+                        Offer Details
+                      </Text>
+                      <Text style={tw`text-xs font-medium text-chocolateBrown leading-4`}>
+                        {offer.promoSummary}
+                      </Text>
+                      {offer.isBogo && (
+                        <View style={tw`mt-2 bg-butterYellowLight px-2.5 py-1 rounded-lg self-start`}>
+                          <Text style={tw`text-[10px] font-black text-chocolateBrown`}>
+                            🎁 Promo applied automatically at checkout
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Action Buttons: Claim Offer vs Customize */}
+                    <View style={tw`flex-row items-center gap-2`}>
+                      <TouchableOpacity
+                        style={[
+                          tw`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 rounded-xl shadow-sm`,
+                          deal.inStock ? tw`bg-strawberryPink` : tw`bg-gray-300`,
+                        ]}
+                        disabled={!deal.inStock}
+                        onPress={() => claimSpecialOffer(deal)}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="cart" size={14} color={COLORS.white} />
+                        <Text style={tw`text-xs font-black text-white`}>
+                          {deal.inStock ? 'Claim Offer' : 'Sold Out'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={tw`flex-row items-center justify-center gap-1.5 bg-white px-3.5 py-2.5 rounded-xl border border-borderSubtle shadow-xs`}
+                        onPress={() => setSelectedProductForDetails(deal)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>
+                          Customize
+                        </Text>
+                        <Feather name="arrow-right" size={13} color={COLORS.chocolateBrown} />
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </TouchableOpacity>
+                </View>
               );
             });
           })()}
@@ -3763,123 +3919,3 @@ export default function DashboardScreen({
     </SafeAreaView>
   );
 }
-
-// ─── Fallback Data ─────────────────────────────────────────────────────────────
-const FALLBACK_MENU: MenuItem[] = [
-  {
-    id: '1',
-    name: 'Vanilla Bean Bliss',
-    category: 'ice-cream',
-    flavor: 'Pure Madagascar Vanilla',
-    description: 'Smooth, creamy, handcrafted churned fresh with real vanilla bean pods.',
-    price: 2500,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1570197788417-0e82375c9371?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: '2',
-    name: 'Dark Chocolate Fudge',
-    category: 'ice-cream',
-    flavor: 'Rich Double Chocolate',
-    description: 'Deep cocoa blend with warm decadent fudge ribbon ripples.',
-    price: 3000,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Bestseller',
-  },
-  {
-    id: '3',
-    name: 'Strawberry Swirl Gelato',
-    category: 'ice-cream',
-    flavor: 'Wild Strawberry & Cream',
-    description: 'Infused with ripe sun-kissed berries and gentle sweet cream.',
-    price: 2500,
-    inStock: true,
-    rating: 4.8,
-    imageUrl: 'https://images.unsplash.com/photo-1497034825429-c343d7c6a68f?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: '4',
-    name: 'Pistachio Crunch Scoop',
-    category: 'ice-cream',
-    flavor: 'Roasted Sicilian Pistachio',
-    description: 'Creamy pistachio base folded with lightly salted roasted crushed nuts.',
-    price: 3500,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1505394033641-40c6ad1178d7?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Chef Special',
-  },
-  {
-    id: '5',
-    name: 'Chocolate Drizzle Stack',
-    category: 'pancake',
-    flavor: 'Warm Chocolate Lava',
-    description: 'Fluffy golden pancakes smothered in hot Belgian chocolate ganache.',
-    price: 3500,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Top Pick 🥞',
-  },
-  {
-    id: '6',
-    name: 'Classic Golden Pancake',
-    category: 'pancake',
-    flavor: 'Buttermilk & Honey Butter',
-    description: 'Traditional light, fluffy pancakes served with real butter and maple syrup.',
-    price: 3000,
-    inStock: true,
-    rating: 4.7,
-    imageUrl: 'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=500&auto=format&fit=crop&q=80',
-  },
-  {
-    id: '7',
-    name: 'Best Cream Combo Delight',
-    category: 'combo',
-    flavor: 'Pancake Stack + 2 Ice Cream Scoops',
-    description: 'Hot fluffy pancakes paired with your choice of 2 chilled artisanal scoops.',
-    price: 5000,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: '20% OFF Combo',
-  },
-];
-
-const FALLBACK_ORDERS: Order[] = [
-  {
-    id: 'ORD-8821',
-    items: [
-      {
-        id: 'item-1',
-        menuItemId: '5',
-        name: 'Chocolate Drizzle Stack',
-        price: 3500,
-        quantity: 1,
-        flavor: 'Warm Chocolate Lava',
-        category: 'pancake',
-      },
-      {
-        id: 'item-2',
-        menuItemId: '1',
-        name: 'Vanilla Bean Bliss',
-        price: 2500,
-        quantity: 1,
-        flavor: 'Pure Madagascar Vanilla',
-        category: 'ice-cream',
-      },
-    ],
-    totalAmount: 6000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 670 123 456',
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-  },
-];

@@ -21,12 +21,13 @@ import {
   LogOut,
   CheckCircle2,
 } from 'lucide-react';
-import type {
-  MenuItem,
-  Order,
-  ProductTopping,
-  ProductReview,
-  BusinessSettings,
+import {
+  resolveOfferDetails,
+  type MenuItem,
+  type Order,
+  type ProductTopping,
+  type ProductReview,
+  type BusinessSettings,
 } from '@best-cream/shared';
 import { API_URL, formatXAF } from '@/lib/api';
 
@@ -169,6 +170,9 @@ export default function HomePage() {
     socket.on('settings:updated', (updated: BusinessSettings) => {
       if (updated) setSettings(updated);
     });
+    socket.on('menu:updated', (updatedMenu: MenuItem[]) => {
+      if (Array.isArray(updatedMenu)) setMenuItems(updatedMenu);
+    });
     return () => {
       socket.disconnect();
     };
@@ -237,7 +241,7 @@ export default function HomePage() {
 
   const unitPrice = useMemo(() => {
     if (!selectedProduct) return 0;
-    let price = selectedProduct.price;
+    let price = resolveOfferDetails(selectedProduct).offerPrice;
     if (selectedProduct.category === 'ice-cream') {
       if (scoopSize === 'double') price += 1000;
       if (scoopSize === 'triple') price += 1800;
@@ -551,6 +555,7 @@ export default function HomePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredMenu.map((item) => {
                   const isFav = favorites.includes(String(item.id));
+                  const offer = resolveOfferDetails(item);
                   return (
                     <div
                       key={item.id}
@@ -564,10 +569,17 @@ export default function HomePage() {
                             className="w-full h-full object-cover"
                           />
                         ) : null}
-                        {item.isSpecialOffer && (
-                          <span className="absolute top-3 left-3 bg-butterYellow text-[#111111] text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
-                            {item.offerTag || 'Special Offer'}
-                          </span>
+                        {offer.isOffer && (
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                            <span className="bg-butterYellow text-[#111111] text-[10px] font-black uppercase px-2.5 py-1 rounded-full">
+                              {offer.badgeText}
+                            </span>
+                            {offer.savingsAmount > 0 && (
+                              <span className="bg-emerald-600 text-white text-[10px] font-black px-2 py-1 rounded-full">
+                                -{offer.discountPercent || Math.round((offer.savingsAmount / (offer.originalPrice || 1)) * 100)}%
+                              </span>
+                            )}
+                          </div>
                         )}
                         <button
                           onClick={() => toggleFavorite(item.id)}
@@ -602,9 +614,16 @@ export default function HomePage() {
                         </div>
 
                         <div className="flex items-center justify-between pt-3 border-t border-vanillaCreamDark">
-                          <span className="text-base font-black text-chocolateBrown">
-                            {formatXAF(item.price)}
-                          </span>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-base font-black text-chocolateBrown">
+                              {formatXAF(offer.offerPrice)}
+                            </span>
+                            {offer.originalPrice && offer.originalPrice > offer.offerPrice && (
+                              <span className="text-xs font-bold text-chocolateBrownMuted line-through">
+                                {formatXAF(offer.originalPrice)}
+                              </span>
+                            )}
+                          </div>
                           <button
                             disabled={!item.inStock}
                             onClick={() => openProduct(item)}

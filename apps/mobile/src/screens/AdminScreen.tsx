@@ -32,10 +32,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import tw from '../theme/tailwind';
 import { COLORS } from '../theme/colors';
-import { Order, OrderStatus, MenuItem, ProductReview, SalesAnalytics, SalesStatistics, SalesChartDataPoint, AdminNotification, DailyMenu, DailyMenuItemOverride, PaymentTransaction, CustomerRecord, BusinessSettings } from '@best-cream/shared';
+import { Order, OrderStatus, MenuItem, ProductReview, SalesAnalytics, SalesStatistics, SalesChartDataPoint, AdminNotification, DailyMenu, DailyMenuItemOverride, PaymentTransaction, CustomerRecord, BusinessSettings, resolveOfferDetails } from '@best-cream/shared';
 import YaoundeMapView from '../components/YaoundeMapView';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from '../components/LanguageSelector';
+import { onSocketEvent } from '../lib/socket';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -458,6 +459,7 @@ function OrderCard({ order, onUpdateStatus, onDelete, onViewDetails, loading }: 
 interface ProductCardProps {
   item: MenuItem;
   onEdit: (item: MenuItem) => void;
+  onMakeOffer: (item: MenuItem) => void;
   onDelete: (id: string) => void;
   onToggleStock: (item: MenuItem) => void;
   onToggleActive: (item: MenuItem) => void;
@@ -467,6 +469,7 @@ interface ProductCardProps {
 function ProductCard({
   item,
   onEdit,
+  onMakeOffer,
   onDelete,
   onToggleStock,
   onToggleActive,
@@ -475,6 +478,7 @@ function ProductCard({
   const { t } = useLanguage();
   const isActive = item.isActive !== false;
   const isArchived = !!item.isArchived;
+  const offerInfo = resolveOfferDetails(item);
 
   return (
     <View
@@ -522,9 +526,16 @@ function ProductCard({
                   {categoryLabel(item.category, t)}
                 </Text>
               </View>
-              <Text style={tw`text-sm font-black text-chocolateBrown`}>
-                {item.price.toLocaleString()} XAF
-              </Text>
+              <View style={tw`items-end`}>
+                {offerInfo.isOffer && offerInfo.originalPrice && offerInfo.originalPrice > offerInfo.offerPrice ? (
+                  <Text style={tw`text-[10px] font-bold text-chocolateBrownMuted line-through`}>
+                    {offerInfo.originalPrice.toLocaleString()} XAF
+                  </Text>
+                ) : null}
+                <Text style={tw`text-sm font-black text-chocolateBrown`}>
+                  {offerInfo.offerPrice.toLocaleString()} XAF
+                </Text>
+              </View>
             </View>
 
             <Text style={tw`text-sm font-black text-chocolateBrown mt-0.5`} numberOfLines={1}>
@@ -604,6 +615,20 @@ function ProductCard({
 
             {/* Action buttons */}
             <View style={tw`flex-row items-center gap-1.5`}>
+              {/* Quick Make / Edit Special Offer */}
+              <TouchableOpacity
+                style={[
+                  tw`w-7 h-7 rounded-lg border items-center justify-center`,
+                  offerInfo.isOffer
+                    ? tw`bg-butterYellow border-butterYellow`
+                    : tw`bg-butterYellowLight border-butterYellow/60`,
+                ]}
+                onPress={() => onMakeOffer(item)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name={offerInfo.isOffer ? 'sparkles' : 'sparkles-outline'} size={13} color={COLORS.chocolateBrown} />
+              </TouchableOpacity>
+
               {/* Edit */}
               <TouchableOpacity
                 style={tw`w-7 h-7 rounded-lg bg-strawberryPinkLight border border-strawberryPink/30 items-center justify-center`}
@@ -671,6 +696,8 @@ interface ProductFormValues {
   flavor: string;
   description: string;
   price: string;
+  originalPrice: string;
+  discountPercent: string;
   imageUrl: string;
   rating: string;
   isSpecialOffer: boolean;
@@ -683,6 +710,7 @@ interface ProductFormValues {
 interface ProductEditModalProps {
   visible: boolean;
   item: MenuItem | null; // null = create mode
+  defaultOfferMode?: boolean;
   onClose: () => void;
   onSave: (values: ProductFormValues, id?: string) => Promise<void>;
   saving: boolean;
@@ -690,7 +718,7 @@ interface ProductEditModalProps {
   authToken?: string;
 }
 
-function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, authToken }: ProductEditModalProps) {
+function ProductEditModal({ visible, item, defaultOfferMode = false, onClose, onSave, saving, apiUrl, authToken }: ProductEditModalProps) {
   const { t } = useLanguage();
   const isEdit = !!item;
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -702,6 +730,8 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
     flavor: '',
     description: '',
     price: '',
+    originalPrice: '',
+    discountPercent: '',
     imageUrl: '',
     rating: '',
     isSpecialOffer: false,
@@ -720,9 +750,11 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
         flavor: item.flavor,
         description: item.description || '',
         price: String(item.price),
+        originalPrice: item.originalPrice !== undefined ? String(item.originalPrice) : '',
+        discountPercent: item.discountPercent !== undefined ? String(item.discountPercent) : '',
         imageUrl: item.imageUrl || '',
         rating: item.rating !== undefined ? String(item.rating) : '',
-        isSpecialOffer: !!item.isSpecialOffer,
+        isSpecialOffer: defaultOfferMode ? true : !!item.isSpecialOffer,
         offerTag: item.offerTag || '',
         inStock: item.inStock,
         isActive: item.isActive !== false,
@@ -731,20 +763,22 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
     } else {
       setForm({
         name: '',
-        category: 'ice-cream',
+        category: defaultOfferMode ? 'special-offer' : 'ice-cream',
         flavor: '',
         description: '',
         price: '',
+        originalPrice: '',
+        discountPercent: '',
         imageUrl: '',
         rating: '',
-        isSpecialOffer: false,
-        offerTag: '',
+        isSpecialOffer: defaultOfferMode,
+        offerTag: defaultOfferMode ? 'Special Offer' : '',
         inStock: true,
         isActive: true,
         isArchived: false,
       });
     }
-  }, [item, visible]);
+  }, [item, visible, defaultOfferMode]);
 
   const set = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -932,7 +966,12 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
                         ? tw`bg-strawberryPink border-strawberryPink`
                         : tw`bg-vanillaCream border-vanillaCreamDark`,
                     ]}
-                    onPress={() => set('category', cat)}
+                    onPress={() => {
+                      set('category', cat);
+                      if (cat === 'special-offer') {
+                        set('isSpecialOffer', true);
+                      }
+                    }}
                     activeOpacity={0.8}
                   >
                     <Text style={tw`text-xs`}>{categoryEmoji(cat)}</Text>
@@ -1150,9 +1189,16 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
               />
             </View>
 
-            {/* Offer tag (only when special offer is on) */}
-            {form.isSpecialOffer && (
-              <>
+            {/* Offer tag & discount pricing (only when special offer is on) */}
+            {(form.isSpecialOffer || form.category === 'special-offer') && (
+              <View style={tw`bg-butterYellowLight/60 rounded-2xl p-3.5 border border-butterYellow/60 mt-2`}>
+                <Text style={tw`text-xs font-black text-chocolateBrown mb-1`}>
+                  ✨ Special Offer Details & Pricing
+                </Text>
+                <Text style={tw`text-[10px] text-chocolateBrownMuted mb-2`}>
+                  Write what the offer includes in Description above (e.g. "20% off" or "2 scoops + 2 pancakes"). Customers see the offer & discount automatically.
+                </Text>
+
                 <Text style={labelStyle}>{t('adminProductOfferTag')}</Text>
                 <TextInput
                   style={inputStyle}
@@ -1161,7 +1207,65 @@ function ProductEditModal({ visible, item, onClose, onSave, saving, apiUrl, auth
                   value={form.offerTag}
                   onChangeText={(v) => set('offerTag', v)}
                 />
-              </>
+
+                <View style={tw`flex-row gap-3`}>
+                  <View style={tw`flex-1`}>
+                    <Text style={labelStyle}>Original Price (XAF)</Text>
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="e.g. 5000"
+                      placeholderTextColor={COLORS.chocolateBrownMuted}
+                      value={form.originalPrice}
+                      onChangeText={(v) => {
+                        const cleanOrig = v.replace(/[^0-9]/g, '');
+                        set('originalPrice', cleanOrig);
+                        const origNum = Number(cleanOrig);
+                        const pctNum = Number(form.discountPercent);
+                        if (origNum > 0 && pctNum > 0 && pctNum < 100) {
+                          set('price', String(Math.round(origNum * (1 - pctNum / 100))));
+                        }
+                      }}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                  <View style={tw`w-28`}>
+                    <Text style={labelStyle}>Discount (%)</Text>
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="e.g. 20"
+                      placeholderTextColor={COLORS.chocolateBrownMuted}
+                      value={form.discountPercent}
+                      onChangeText={(v) => {
+                        const cleanPct = v.replace(/[^0-9]/g, '').slice(0, 2);
+                        set('discountPercent', cleanPct);
+                        const pctNum = Number(cleanPct);
+                        const origNum = Number(form.originalPrice) || Number(form.price);
+                        if (origNum > 0 && pctNum > 0 && pctNum < 100) {
+                          if (!form.originalPrice && form.price) {
+                            set('originalPrice', form.price);
+                          }
+                          set('price', String(Math.round(origNum * (1 - pctNum / 100))));
+                          if (!form.offerTag.trim()) {
+                            set('offerTag', `${pctNum}% OFF`);
+                          }
+                        }
+                      }}
+                      keyboardType="number-pad"
+                    />
+                  </View>
+                </View>
+
+                {Number(form.originalPrice) > Number(form.price) && Number(form.price) > 0 && (
+                  <View style={tw`bg-white px-3 py-2 rounded-xl border border-butterYellow mt-2.5 flex-row items-center justify-between`}>
+                    <Text style={tw`text-[11px] font-bold text-chocolateBrown`}>
+                      Customer Offer Price:
+                    </Text>
+                    <Text style={tw`text-xs font-black text-strawberryPink`}>
+                      {Number(form.price).toLocaleString()} XAF (Save {(Number(form.originalPrice) - Number(form.price)).toLocaleString()} XAF)
+                    </Text>
+                  </View>
+                )}
+              </View>
             )}
 
             <View style={tw`h-6`} />
@@ -1818,6 +1922,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
   const [productSearch, setProductSearch] = useState('');
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [offerModalDefaultMode, setOfferModalDefaultMode] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
 
   // Reviews moderation state
@@ -2234,9 +2339,17 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     fetchAnalytics(chartPeriod, chartDays, true);
   }, [chartPeriod, chartDays, fetchAnalytics]);
 
-  // Fetch menu on mount
+  // Fetch menu on mount & subscribe to live Socket.IO menu updates
   useEffect(() => {
     fetchMenu();
+    const unsubMenu = onSocketEvent<MenuItem[]>('menu:updated', (updatedMenu) => {
+      if (Array.isArray(updatedMenu)) {
+        setMenuItems(updatedMenu);
+      }
+    });
+    return () => {
+      unsubMenu();
+    };
   }, [fetchMenu]);
 
   // Fetch daily menus when tab opens
@@ -2393,31 +2506,50 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
   // ── Product actions ─────────────────────────────────────────────────────────
   const openCreateModal = () => {
     setEditingItem(null);
+    setOfferModalDefaultMode(false);
+    setEditModalVisible(true);
+  };
+
+  const openCreateOfferModal = () => {
+    setEditingItem(null);
+    setOfferModalDefaultMode(true);
     setEditModalVisible(true);
   };
 
   const openEditModal = (item: MenuItem) => {
     setEditingItem(item);
+    setOfferModalDefaultMode(false);
+    setEditModalVisible(true);
+  };
+
+  const openEditOfferModal = (item: MenuItem) => {
+    setEditingItem(item);
+    setOfferModalDefaultMode(true);
     setEditModalVisible(true);
   };
 
   const closeEditModal = () => {
     setEditModalVisible(false);
+    setOfferModalDefaultMode(false);
     setEditingItem(null);
   };
 
   const handleSaveProduct = async (values: ProductFormValues, id?: string) => {
     setSavingProduct(true);
     try {
+      const parsedOriginalPrice = values.originalPrice.trim() ? Number(values.originalPrice) : undefined;
+      const parsedDiscountPercent = values.discountPercent.trim() ? Number(values.discountPercent) : undefined;
       const payload = {
         name: values.name.trim(),
         category: values.category,
         flavor: values.flavor.trim(),
         description: values.description.trim() || undefined,
         price: Number(values.price),
+        originalPrice: parsedOriginalPrice !== undefined ? parsedOriginalPrice : null,
+        discountPercent: parsedDiscountPercent !== undefined ? parsedDiscountPercent : null,
         imageUrl: values.imageUrl.trim() || undefined,
         rating: values.rating.trim() ? Number(values.rating) : undefined,
-        isSpecialOffer: values.isSpecialOffer,
+        isSpecialOffer: values.isSpecialOffer || values.category === 'special-offer',
         offerTag: values.offerTag.trim() || undefined,
         inStock: values.inStock,
         isActive: values.isActive,
@@ -3737,9 +3869,17 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                 {t('adminMenuSubtitle')}
               </Text>
             </View>
-            <View style={tw`flex-row items-center gap-2`}>
+            <View style={tw`flex-row items-center gap-1.5`}>
               <TouchableOpacity
-                style={tw`flex-row items-center gap-1 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl`}
+                style={tw`flex-row items-center gap-1 bg-butterYellowLight border border-butterYellow px-2.5 py-2 rounded-xl`}
+                onPress={openCreateOfferModal}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="sparkles" size={13} color={COLORS.chocolateBrown} />
+                <Text style={tw`text-xs font-black text-chocolateBrown`}>+ Offer</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={tw`flex-row items-center gap-1 bg-amber-50 border border-amber-200 px-2.5 py-2 rounded-xl`}
                 onPress={() => {
                   fetchAllReviews();
                   setReviewsModalVisible(true);
@@ -3750,7 +3890,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                 <Text style={tw`text-xs font-black text-amber-900`}>Reviews</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-3.5 py-2 rounded-xl shadow-sm`}
+                style={tw`flex-row items-center gap-1 bg-strawberryPink px-3 py-2 rounded-xl shadow-sm`}
                 onPress={openCreateModal}
                 activeOpacity={0.85}
               >
@@ -3899,6 +4039,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                     key={item.id}
                     item={item}
                     onEdit={openEditModal}
+                    onMakeOffer={openEditOfferModal}
                     onDelete={handleDeleteProduct}
                     onToggleStock={handleToggleStock}
                     onToggleActive={handleToggleActive}
@@ -3987,6 +4128,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       <ProductEditModal
         visible={editModalVisible}
         item={editingItem}
+        defaultOfferMode={offerModalDefaultMode}
         onClose={closeEditModal}
         onSave={handleSaveProduct}
         saving={savingProduct}

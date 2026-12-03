@@ -17,6 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import type { MenuItem, ProductTopping, ProductReview, ApiResponse } from '@best-cream/shared';
+import { resolveOfferDetails } from '@best-cream/shared';
 import { useLanguage } from '../context/LanguageContext';
 import { tw } from '../theme/tailwind';
 import { COLORS } from '../theme/colors';
@@ -44,50 +45,6 @@ interface ProductDetailsScreenProps {
   userName?: string;
 }
 
-// ─── Default Toppings (used as initial / fallback data) ──────────────────────
-const DEFAULT_TOPPINGS: ProductTopping[] = [
-  {
-    id: 'choco-drizzle',
-    name: 'Warm Belgian Chocolate Ganache',
-    tag: 'Hot liquid cocoa drizzle',
-    emoji: '🍫',
-    price: 500,
-    inStock: true,
-  },
-  {
-    id: 'pistachio-crunch',
-    name: 'Roasted Sicilian Pistachio Bits',
-    tag: 'Salted & crunchy crushed nuts',
-    emoji: '🥜',
-    price: 500,
-    inStock: true,
-  },
-  {
-    id: 'fresh-berries',
-    name: 'Fresh Strawberries & Blueberries',
-    tag: 'Hand-picked daily berries',
-    emoji: '🍓',
-    price: 600,
-    inStock: true,
-  },
-  {
-    id: 'whipped-cream',
-    name: 'Sweet Whipped Cream Cloud',
-    tag: 'Light & fluffy dairy cream',
-    emoji: '☁️',
-    price: 300,
-    inStock: true,
-  },
-  {
-    id: 'rainbow-sprinkles',
-    name: 'Confetti Rainbow Sprinkles',
-    tag: 'Crisp festive sweetness',
-    emoji: '🎉',
-    price: 250,
-    inStock: true,
-  },
-];
-
 export default function ProductDetailsScreen({
   product,
   onBack,
@@ -101,6 +58,7 @@ export default function ProductDetailsScreen({
   const isIceCream = product.category === 'ice-cream';
   const isPancake = product.category === 'pancake';
   const isCombo = product.category === 'combo';
+  const offerInfo = resolveOfferDetails(product);
 
   const [quantity, setQuantity] = useState(1);
   const [isFavorite, setIsFavorite] = useState(false);
@@ -108,8 +66,8 @@ export default function ProductDetailsScreen({
   const [specialNotes, setSpecialNotes] = useState('');
   const [specialNotesConfirmed, setSpecialNotesConfirmed] = useState(false);
 
-  // Live toppings from server
-  const [toppings, setToppings] = useState<ProductTopping[]>(DEFAULT_TOPPINGS);
+  // Live toppings from server (no mock fallback)
+  const [toppings, setToppings] = useState<ProductTopping[]>([]);
   const [toppingsLoading, setToppingsLoading] = useState(false);
 
   // Live reviews from server
@@ -144,11 +102,11 @@ export default function ProductDetailsScreen({
       setToppingsLoading(true);
       const res = await fetch(`${apiUrl}/api/toppings`);
       const json: ApiResponse<ProductTopping[]> = await res.json();
-      if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (json.success && Array.isArray(json.data)) {
         setToppings(json.data);
       }
     } catch {
-      // Keep DEFAULT_TOPPINGS
+      // Keep live fetched toppings
     } finally {
       setToppingsLoading(false);
     }
@@ -273,7 +231,7 @@ export default function ProductDetailsScreen({
 
   // ─── Pricing calculations ───────────────────────────────────────────────────
   const calculateUnitPrice = (): number => {
-    let price = product.price;
+    let price = offerInfo.offerPrice;
 
     // Ice cream scoops upgrade
     if (isIceCream || isCombo) {
@@ -398,10 +356,33 @@ export default function ProductDetailsScreen({
                 Flavor: {product.flavor}
               </Text>
             </View>
-            <Text style={tw`text-2xl font-black text-chocolateBrown`}>
-              {unitPrice.toLocaleString()} XAF
-            </Text>
+            <View style={tw`items-end`}>
+              {offerInfo.isOffer && offerInfo.originalPrice && offerInfo.originalPrice > offerInfo.offerPrice ? (
+                <Text style={tw`text-xs font-bold text-chocolateBrownMuted line-through`}>
+                  {(offerInfo.originalPrice + (unitPrice - offerInfo.offerPrice)).toLocaleString()} XAF
+                </Text>
+              ) : null}
+              <Text style={tw`text-2xl font-black text-chocolateBrown`}>
+                {unitPrice.toLocaleString()} XAF
+              </Text>
+            </View>
           </View>
+
+          {offerInfo.isOffer && (
+            <View style={tw`bg-butterYellowLight border border-butterYellow rounded-2xl px-3.5 py-2.5 mt-2 mb-1 flex-row items-center justify-between`}>
+              <View style={tw`flex-row items-center gap-1.5 flex-1 mr-2`}>
+                <Ionicons name="sparkles" size={14} color={COLORS.chocolateBrown} />
+                <Text style={tw`text-xs font-black text-chocolateBrown`} numberOfLines={1}>
+                  {offerInfo.badgeText}
+                </Text>
+              </View>
+              {offerInfo.savingsAmount > 0 && (
+                <Text style={tw`text-[11px] font-black text-strawberryPink`}>
+                  Save {offerInfo.savingsAmount.toLocaleString()} XAF
+                </Text>
+              )}
+            </View>
+          )}
 
           {/* Subtags: Rating & Stock */}
           <View style={tw`flex-row items-center gap-3 mt-2 mb-4`}>
