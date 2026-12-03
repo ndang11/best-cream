@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
   flavor TEXT,
   description TEXT,
   price NUMERIC NOT NULL,
+  original_price NUMERIC,
+  discount_percent NUMERIC,
   in_stock BOOLEAN NOT NULL DEFAULT TRUE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   is_archived BOOLEAN NOT NULL DEFAULT FALSE,
@@ -101,6 +103,9 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
   offer_tag TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS original_price NUMERIC;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS discount_percent NUMERIC;
 
 -- 9. Product Reviews table
 CREATE TABLE IF NOT EXISTS public.product_reviews (

@@ -24,6 +24,8 @@ export interface MenuItem {
   flavor: string;
   description?: string;
   price: number;
+  originalPrice?: number;
+  discountPercent?: number;
   inStock: boolean;
   isActive?: boolean;
   isArchived?: boolean;
@@ -227,4 +229,87 @@ export interface ProductReview {
   rating: number; // 1-5
   comment: string;
   createdAt: string;
+}
+
+// ── Offer Pricing & Description Helper ────────────────────────────────────────
+export interface OfferDetails {
+  isOffer: boolean;
+  offerPrice: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  savingsAmount: number;
+  badgeText: string;
+  isBogo: boolean;
+  promoSummary: string;
+}
+
+export function resolveOfferDetails(item: MenuItem): OfferDetails {
+  const isOffer = Boolean(item.isSpecialOffer || item.category === 'special-offer');
+  const combinedText = `${item.offerTag || ''} ${item.description || ''}`.trim();
+  const isBogo = /buy\s*1\s*get\s*1|bogo|2\s*for\s*1|achetez\s*1/i.test(combinedText);
+
+  if (!isOffer) {
+    return {
+      isOffer: false,
+      offerPrice: item.price,
+      savingsAmount: 0,
+      badgeText: '',
+      isBogo: false,
+      promoSummary: item.description || item.flavor || '',
+    };
+  }
+
+  let offerPrice = item.price;
+  let originalPrice = item.originalPrice;
+  let discountPercent = item.discountPercent;
+
+  if (originalPrice !== undefined && originalPrice > item.price) {
+    offerPrice = item.price;
+    const saved = originalPrice - offerPrice;
+    discountPercent =
+      discountPercent && discountPercent > 0
+        ? discountPercent
+        : Math.round((saved / originalPrice) * 100);
+  } else if (discountPercent !== undefined && discountPercent > 0 && discountPercent < 100) {
+    originalPrice = item.price;
+    offerPrice = Math.max(0, Math.round(item.price * (1 - discountPercent / 100)));
+  } else {
+    const pctMatch = combinedText.match(/(\d{1,2})\s*%\s*(?:off|discount|réduction|de\s+réduction)/i);
+    if (pctMatch) {
+      const pct = Number(pctMatch[1]);
+      if (pct > 0 && pct < 100) {
+        originalPrice = item.price;
+        offerPrice = Math.max(0, Math.round(item.price * (1 - pct / 100)));
+        discountPercent = pct;
+      }
+    } else {
+      const fixedMatch = combinedText.match(/(?:save|-\s*|discount\s+of\s+)(\d[\d,\s]*)\s*xaf/i);
+      if (fixedMatch) {
+        const amt = Number(fixedMatch[1].replace(/[,\s]/g, ''));
+        if (amt > 0 && amt < item.price) {
+          originalPrice = item.price;
+          offerPrice = Math.max(0, item.price - amt);
+          discountPercent = Math.round((amt / item.price) * 100);
+        }
+      }
+    }
+  }
+
+  const savingsAmount =
+    originalPrice !== undefined && originalPrice > offerPrice ? originalPrice - offerPrice : 0;
+
+  const badgeText =
+    item.offerTag?.trim() ||
+    (discountPercent && discountPercent > 0 ? `${discountPercent}% OFF` : isBogo ? 'BUY 1 GET 1' : 'SPECIAL OFFER');
+
+  return {
+    isOffer: true,
+    offerPrice,
+    originalPrice,
+    discountPercent,
+    savingsAmount,
+    badgeText,
+    isBogo,
+    promoSummary: item.description?.trim() || item.flavor || 'Limited-time promotional offer',
+  };
 }

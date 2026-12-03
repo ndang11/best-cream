@@ -148,274 +148,13 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// Fresh Daily Menu: Handcrafted Ice Creams & Hot Pancakes (Prices in XAF)
-const menuItems: MenuItem[] = [
-  {
-    id: '1',
-    name: 'Vanilla Bean Bliss',
-    category: 'ice-cream',
-    flavor: 'Pure Madagascar Vanilla',
-    description: 'Smooth, creamy, handcrafted churned fresh with real vanilla bean pods.',
-    price: 2500,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1570197788417-0e82375c9371?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '2',
-    name: 'Dark Chocolate Fudge',
-    category: 'ice-cream',
-    flavor: 'Rich Double Chocolate',
-    description: 'Deep cocoa blend with warm decadent fudge ribbon ripples.',
-    price: 3000,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Bestseller',
-  },
-  {
-    id: '3',
-    name: 'Strawberry Swirl Gelato',
-    category: 'ice-cream',
-    flavor: 'Wild Strawberry & Cream',
-    description: 'Infused with ripe sun-kissed berries and gentle sweet cream.',
-    price: 2500,
-    inStock: true,
-    rating: 4.8,
-    imageUrl: 'https://images.unsplash.com/photo-1497034825429-c343d7c6a68f?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '4',
-    name: 'Pistachio Crunch Scoop',
-    category: 'ice-cream',
-    flavor: 'Roasted Sicilian Pistachio',
-    description: 'Creamy pistachio base folded with lightly salted roasted crushed nuts.',
-    price: 3500,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1505394033641-40c6ad1178d7?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Chef Special',
-  },
-  {
-    id: '5',
-    name: 'Chocolate Drizzle Stack',
-    category: 'pancake',
-    flavor: 'Warm Chocolate Lava',
-    description: 'Fluffy golden pancakes smothered in hot Belgian chocolate ganache.',
-    price: 3500,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Top Pick 🥞',
-  },
-  {
-    id: '6',
-    name: 'Classic Golden Pancake',
-    category: 'pancake',
-    flavor: 'Buttermilk & Honey Butter',
-    description: 'Traditional light, fluffy pancakes served with real butter and maple syrup.',
-    price: 3000,
-    inStock: true,
-    rating: 4.7,
-    imageUrl: 'https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '7',
-    name: 'Best Cream Combo Delight',
-    category: 'combo',
-    flavor: 'Pancake Stack + 2 Ice Cream Scoops',
-    description: 'Hot fluffy pancakes paired with your choice of 2 chilled artisanal scoops.',
-    price: 5000,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: '20% OFF Combo',
-  },
-  {
-    id: '8',
-    name: 'Warm Belgian Chocolate Drizzle',
-    category: 'topping',
-    flavor: 'Dark Ganache Drizzle',
-    description: 'Hot artisanal Belgian dark chocolate melted smooth for pancakes or ice cream.',
-    price: 700,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '9',
-    name: 'Fresh Strawberry Fruit Compote',
-    category: 'topping',
-    flavor: 'Sun-ripened Strawberries',
-    description: 'Slow-simmered whole strawberry sauce with light cane sugar syrup.',
-    price: 800,
-    inStock: true,
-    rating: 4.8,
-    imageUrl: 'https://images.unsplash.com/photo-1464965911861-746a04b4bca6?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '10',
-    name: 'Iced Caramel Frappé Coffee',
-    category: 'drink',
-    flavor: 'Caramel & Chilled Espresso',
-    description: 'Double espresso blended with ice cream milk and rich caramel syrup.',
-    price: 2500,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1517701604599-bb29b565090c?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '11',
-    name: 'Creamy Vanilla Milkshake',
-    category: 'drink',
-    flavor: 'Hand-spun Madagascar Vanilla',
-    description: 'Thick, frosty handcrafted milkshake topped with whipped cream.',
-    price: 2800,
-    inStock: true,
-    rating: 4.9,
-    imageUrl: 'https://images.unsplash.com/photo-1572490122747-3968b75cc699?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: false,
-  },
-  {
-    id: '12',
-    name: 'Mega Ice Cream Sundae Tower',
-    category: 'special-offer',
-    flavor: '4 Scoops + Pancakes + Toppings',
-    description: '4 premium artisanal scoops atop golden mini-pancakes with double drizzles & wafers.',
-    price: 6500,
-    inStock: true,
-    rating: 5.0,
-    imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=500&auto=format&fit=crop&q=80',
-    isSpecialOffer: true,
-    offerTag: 'Weekend Special ⭐',
-  },
-];
+// ─── Live Stores (populated strictly from Supabase & runtime transactions) ──────
+const menuItems: MenuItem[] = [];
+const users: User[] = [];
+const liveToppings: ProductTopping[] = [];
+const liveFavorites = new Map<string, Set<string>>();
+const liveReviews: ProductReview[] = [];
 
-const users: User[] = [
-  { id: 'admin-1', name: 'Alex Johnson (Admin)', email: 'admin@bestcream.com', role: 'admin', phone: '+237 670 112 233' },
-  { id: 'sales-1', name: 'Sarah Mbarga (Sales)', email: 'sales@bestcream.com', role: 'sales', phone: '+237 670 998 877' },
-  { id: '1', name: 'Alex Johnson', email: 'alex@bestcream.com', role: 'admin', phone: '+237 670 112 233' },
-  { id: '2', name: 'Sam Rivera', email: 'sam@bestcream.com', role: 'customer', phone: '+237 670 000 111' },
-  { id: '3', name: 'Diane Miller', email: 'diane@bestcream.com', role: 'customer', phone: '+237 690 123 456' },
-  { id: '4', name: 'Jean-Paul Biya', email: 'jp@bestcream.com', role: 'customer', phone: '+237 677 889 900' },
-  { id: '5', name: 'Marie Eto', email: 'marie@bestcream.com', role: 'customer', phone: '+237 699 445 566' },
-  { id: '6', name: 'Alain Fotso', email: 'alain.fotso@gmail.com', role: 'customer', phone: '+237 675 332 211' },
-  { id: '7', name: 'Brenda Ngu', email: 'brenda.ngu@yahoo.com', role: 'customer', phone: '+237 691 887 766' },
-];
-
-// ── Live Toppings & Add-ons Store ─────────────────────────────────────────────
-const liveToppings: ProductTopping[] = [
-  {
-    id: 'choco-drizzle',
-    name: 'Warm Belgian Chocolate Ganache',
-    tag: 'Hot liquid cocoa drizzle',
-    emoji: '🍫',
-    price: 500,
-    inStock: true,
-  },
-  {
-    id: 'pistachio-crunch',
-    name: 'Roasted Sicilian Pistachio Bits',
-    tag: 'Salted & crunchy crushed nuts',
-    emoji: '🥜',
-    price: 500,
-    inStock: true,
-  },
-  {
-    id: 'fresh-berries',
-    name: 'Fresh Strawberries & Blueberries',
-    tag: 'Hand-picked daily berries',
-    emoji: '🍓',
-    price: 600,
-    inStock: true,
-  },
-  {
-    id: 'whipped-cream',
-    name: 'Sweet Whipped Cream Cloud',
-    tag: 'Light & fluffy dairy cream',
-    emoji: '☁️',
-    price: 300,
-    inStock: true,
-  },
-  {
-    id: 'rainbow-sprinkles',
-    name: 'Confetti Rainbow Sprinkles',
-    tag: 'Crisp festive sweetness',
-    emoji: '🎉',
-    price: 250,
-    inStock: true,
-  },
-  {
-    id: 'caramel-fudge',
-    name: 'Warm Salted Caramel Drizzle',
-    tag: 'Rich buttery golden syrup',
-    emoji: '🍯',
-    price: 500,
-    inStock: true,
-  },
-  {
-    id: 'crushed-oreo',
-    name: 'Crushed Dark Oreo Crumbs',
-    tag: 'Crunchy cookies & cream bits',
-    emoji: '🍪',
-    price: 450,
-    inStock: true,
-  },
-];
-
-// ── Live Favorites Store (userEmail -> Set of product IDs) ────────────────────
-const liveFavorites = new Map<string, Set<string>>([
-  ['customer@bestcream.com', new Set(['1', '3', '5'])],
-  ['sam@bestcream.com', new Set(['1', '2'])],
-]);
-
-// ── Live Customer Reviews Store ───────────────────────────────────────────────
-const liveReviews: ProductReview[] = [
-  {
-    id: 'rev-1',
-    productId: '1',
-    userName: 'Claire Ndongo',
-    rating: 5,
-    comment: 'The vanilla flavor is authentic and so rich! Real vanilla bean specks.',
-    createdAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
-  },
-  {
-    id: 'rev-2',
-    productId: '1',
-    userName: 'Marc Tabi',
-    rating: 5,
-    comment: 'Best ice cream in Yaoundé by far. Waffle cone was super crispy.',
-    createdAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(),
-  },
-  {
-    id: 'rev-3',
-    productId: '2',
-    userName: 'Aicha K.',
-    rating: 5,
-    comment: 'Dark chocolate fudge is incredible, not overly sweet. Pure cocoa heaven.',
-    createdAt: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
-  },
-  {
-    id: 'rev-4',
-    productId: '5',
-    userName: 'Jean-Paul',
-    rating: 5,
-    comment: 'Pancakes arrived warm and fluffy with plenty of chocolate drizzle!',
-    createdAt: new Date(Date.now() - 1 * 24 * 3600 * 1000).toISOString(),
-  },
-];
-
-// ── Live User Profiles Store ──────────────────────────────────────────────────
 interface UserProfileData {
   email: string;
   name?: string;
@@ -423,352 +162,112 @@ interface UserProfileData {
   avatarUrl?: string;
 }
 
-const userProfiles = new Map<string, UserProfileData>([
-  ['customer@bestcream.com', { email: 'customer@bestcream.com', name: 'Sweet Tooth', phone: '+237 670 000 111' }],
-  ['sam@bestcream.com', { email: 'sam@bestcream.com', name: 'Sam Rivera', phone: '+237 670 000 111' }],
-]);
-
+const userProfiles = new Map<string, UserProfileData>();
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const dateAgo = (days: number, hours = 0): string =>
-  new Date(Date.now() - days * MS_PER_DAY - hours * 3600 * 1000).toISOString();
+const orders: Order[] = [];
+const notifications: AdminNotification[] = [];
 
-const orders: Order[] = [
-  // ── Today ─────────────────────────────────────────────────────────────
-  {
-    id: 'ORD-101',
-    customerName: 'Sam Rivera',
-    items: [
-      { id: 'i1', menuItemId: '5', name: 'Chocolate Drizzle Stack', price: 3500, quantity: 1, flavor: 'Warm Chocolate Lava', category: 'pancake' },
-      { id: 'i2', menuItemId: '1', name: 'Vanilla Bean Bliss', price: 2500, quantity: 1, flavor: 'Pure Madagascar Vanilla', category: 'ice-cream' },
-    ],
-    totalAmount: 7000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 670 000 111',
-    paymentStatus: 'pending',
-    status: 'pending',
-    statusHistory: [{ status: 'pending', changedAt: dateAgo(0, 1) }],
-    createdAt: dateAgo(0, 1),
-    deliveryAddress: 'Bastos, Rue 1.825, Yaoundé',
-    distanceKm: 3.2,
-    deliveryFee: 1000,
-    latitude: 3.8864,
-    longitude: 11.5135,
-  },
-  {
-    id: 'ORD-102',
-    customerName: 'Diane Miller',
-    items: [
-      { id: 'i3', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 1, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-      { id: 'i4', menuItemId: '2', name: 'Dark Chocolate Fudge', price: 3000, quantity: 1, flavor: 'Rich Double Chocolate', category: 'ice-cream' },
-    ],
-    totalAmount: 9000,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 690 111 222',
-    paymentStatus: 'paid',
-    status: 'completed',
-    statusHistory: [
-      { status: 'pending', changedAt: dateAgo(0, 5) },
-      { status: 'accepted', changedAt: dateAgo(0, 4) },
-      { status: 'preparing', changedAt: dateAgo(0, 3.5) },
-      { status: 'completed', changedAt: dateAgo(0, 3) },
-    ],
-    createdAt: dateAgo(0, 3),
-    deliveryAddress: 'Omnisports, Avenue Marc-Vivien Foé, Yaoundé',
-    distanceKm: 4.1,
-    deliveryFee: 1000,
-    latitude: 3.8821,
-    longitude: 11.5412,
-  },
-  {
-    id: 'ORD-103',
-    customerName: 'Jean-Paul Biya',
-    items: [
-      { id: 'i5', menuItemId: '3', name: 'Strawberry Swirl Gelato', price: 2500, quantity: 2, flavor: 'Wild Strawberry & Cream', category: 'ice-cream' },
-    ],
-    totalAmount: 6000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 675 333 444',
-    paymentStatus: 'paid',
-    status: 'completed',
-    statusHistory: [
-      { status: 'pending', changedAt: dateAgo(0, 8) },
-      { status: 'accepted', changedAt: dateAgo(0, 7) },
-      { status: 'preparing', changedAt: dateAgo(0, 6.5) },
-      { status: 'ready', changedAt: dateAgo(0, 6.2) },
-      { status: 'completed', changedAt: dateAgo(0, 6) },
-    ],
-    createdAt: dateAgo(0, 6),
-    deliveryAddress: 'Biyem-Assi, Rond-point Express, Yaoundé',
-    distanceKm: 5.6,
-    deliveryFee: 1000,
-    latitude: 3.8340,
-    longitude: 11.4870,
-  },
-  // ── Yesterday (1 day ago) ──────────────────────────────────────────────
-  {
-    id: 'ORD-104',
-    customerName: 'Marie Eto',
-    items: [
-      { id: 'i6', menuItemId: '6', name: 'Classic Golden Pancake', price: 3000, quantity: 2, flavor: 'Buttermilk & Honey Butter', category: 'pancake' },
-      { id: 'i7', menuItemId: '4', name: 'Mint Choc Chip Breeze', price: 2500, quantity: 2, flavor: 'Cool Peppermint with Dark Flakes', category: 'ice-cream' },
-    ],
-    totalAmount: 11500,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 699 444 555',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(1, 2),
-    deliveryAddress: 'Nlongkak, Carrefour Bastos, Yaoundé',
-    distanceKm: 2.4,
-    deliveryFee: 500,
-    latitude: 3.8800,
-    longitude: 11.5200,
-  },
-  {
-    id: 'ORD-105',
-    customerName: 'Alex Johnson',
-    items: [
-      { id: 'i8', menuItemId: '2', name: 'Dark Chocolate Fudge', price: 3000, quantity: 1, flavor: 'Rich Double Chocolate', category: 'ice-cream' },
-      { id: 'i9', menuItemId: '1', name: 'Vanilla Bean Bliss', price: 2500, quantity: 1, flavor: 'Pure Madagascar Vanilla', category: 'ice-cream' },
-    ],
-    totalAmount: 6500,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 671 222 888',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(1, 5),
-    deliveryAddress: 'Mendong, Entrée Simbock, Yaoundé',
-    distanceKm: 6.8,
-    deliveryFee: 1000,
-    latitude: 3.8290,
-    longitude: 11.4680,
-  },
-  // ── 2 Days Ago ────────────────────────────────────────────────────────
-  {
-    id: 'ORD-106',
-    customerName: 'Nathalie Ngono',
-    items: [
-      { id: 'i10', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 2, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-      { id: 'i11', menuItemId: '5', name: 'Chocolate Drizzle Stack', price: 3500, quantity: 1, flavor: 'Warm Chocolate Lava', category: 'pancake' },
-    ],
-    totalAmount: 14000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 677 888 999',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(2, 4),
-    deliveryAddress: 'Tsinga, Boulevard du 20 Mai, Yaoundé',
-    distanceKm: 2.8,
-    deliveryFee: 500,
-    latitude: 3.8870,
-    longitude: 11.4980,
-  },
-  // ── 3 Days Ago ────────────────────────────────────────────────────────
-  {
-    id: 'ORD-107',
-    customerName: 'Christian Fotso',
-    items: [
-      { id: 'i12', menuItemId: '3', name: 'Strawberry Swirl Gelato', price: 2500, quantity: 3, flavor: 'Wild Strawberry & Cream', category: 'ice-cream' },
-      { id: 'i13', menuItemId: '6', name: 'Classic Golden Pancake', price: 3000, quantity: 1, flavor: 'Buttermilk & Honey Butter', category: 'pancake' },
-    ],
-    totalAmount: 11500,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 691 555 666',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(3, 3),
-    deliveryAddress: 'Essos, Carrefour Coron, Yaoundé',
-    distanceKm: 3.5,
-    deliveryFee: 1000,
-    latitude: 3.8680,
-    longitude: 11.5450,
-  },
-  // ── 4 Days Ago ────────────────────────────────────────────────────────
-  {
-    id: 'ORD-108',
-    customerName: 'Aline Kamga',
-    items: [
-      { id: 'i14', menuItemId: '1', name: 'Vanilla Bean Bliss', price: 2500, quantity: 2, flavor: 'Pure Madagascar Vanilla', category: 'ice-cream' },
-      { id: 'i15', menuItemId: '2', name: 'Dark Chocolate Fudge', price: 3000, quantity: 1, flavor: 'Rich Double Chocolate', category: 'ice-cream' },
-    ],
-    totalAmount: 9000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 670 999 111',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(4, 2),
-    deliveryAddress: 'Mvan, Descente Complexe Béac, Yaoundé',
-    distanceKm: 6.1,
-    deliveryFee: 1000,
-    latitude: 3.8150,
-    longitude: 11.5200,
-  },
-  // ── 5 Days Ago ────────────────────────────────────────────────────────
-  {
-    id: 'ORD-109',
-    customerName: 'Cedric Mballa',
-    items: [
-      { id: 'i16', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 3, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 16000,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 694 222 333',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(5, 5),
-    deliveryAddress: 'Bastos, Ambassade des USA, Yaoundé',
-    distanceKm: 3.6,
-    deliveryFee: 1000,
-    latitude: 3.8920,
-    longitude: 11.5100,
-  },
-  // ── 6 Days Ago ────────────────────────────────────────────────────────
-  {
-    id: 'ORD-110',
-    customerName: 'Fabiola Atangana',
-    items: [
-      { id: 'i17', menuItemId: '5', name: 'Chocolate Drizzle Stack', price: 3500, quantity: 2, flavor: 'Warm Chocolate Lava', category: 'pancake' },
-      { id: 'i18', menuItemId: '4', name: 'Mint Choc Chip Breeze', price: 2500, quantity: 2, flavor: 'Cool Peppermint with Dark Flakes', category: 'ice-cream' },
-    ],
-    totalAmount: 12000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 672 333 444',
-    paymentStatus: 'paid',
-    status: 'completed',
-    createdAt: dateAgo(6, 4),
-    deliveryAddress: 'Yaoundé Centre-ville (In-Store Pickup)',
-    distanceKm: 0.5,
-    deliveryFee: 0,
-    latitude: 3.8667,
-    longitude: 11.5167,
-  },
-  // ── Previous Weeks (8 to 28 days ago) ─────────────────────────────────
-  {
-    id: 'ORD-111',
-    items: [
-      { id: 'i19', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 4, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 20000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 679 111 222',
-    status: 'completed',
-    createdAt: dateAgo(10, 2),
-  },
-  {
-    id: 'ORD-112',
-    items: [
-      { id: 'i20', menuItemId: '6', name: 'Classic Golden Pancake', price: 3000, quantity: 3, flavor: 'Buttermilk & Honey Butter', category: 'pancake' },
-      { id: 'i21', menuItemId: '3', name: 'Strawberry Swirl Gelato', price: 2500, quantity: 3, flavor: 'Wild Strawberry & Cream', category: 'ice-cream' },
-    ],
-    totalAmount: 16500,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 695 777 888',
-    status: 'completed',
-    createdAt: dateAgo(16, 6),
-  },
-  {
-    id: 'ORD-113',
-    items: [
-      { id: 'i22', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 5, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 25000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 676 000 999',
-    status: 'completed',
-    createdAt: dateAgo(22, 1),
-  },
-  {
-    id: 'ORD-114',
-    items: [
-      { id: 'i23', menuItemId: '2', name: 'Dark Chocolate Fudge', price: 3000, quantity: 4, flavor: 'Rich Double Chocolate', category: 'ice-cream' },
-      { id: 'i24', menuItemId: '5', name: 'Chocolate Drizzle Stack', price: 3500, quantity: 2, flavor: 'Warm Chocolate Lava', category: 'pancake' },
-    ],
-    totalAmount: 19000,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 690 444 888',
-    status: 'completed',
-    createdAt: dateAgo(27, 4),
-  },
-  // ── Previous Months (35 to 90 days ago) ───────────────────────────────
-  {
-    id: 'ORD-115',
-    items: [
-      { id: 'i25', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 6, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 30000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 674 888 999',
-    status: 'completed',
-    createdAt: dateAgo(45, 3),
-  },
-  {
-    id: 'ORD-116',
-    items: [
-      { id: 'i26', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 8, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 40000,
-    paymentMethod: 'orange-money',
-    phoneNumber: '+237 697 123 456',
-    status: 'completed',
-    createdAt: dateAgo(75, 5),
-  },
-  {
-    id: 'ORD-117',
-    items: [
-      { id: 'i27', menuItemId: '7', name: 'Best Cream Combo Delight', price: 5000, quantity: 7, flavor: 'Pancake Stack + 2 Ice Cream Scoops', category: 'combo' },
-    ],
-    totalAmount: 35000,
-    paymentMethod: 'mtn-momo',
-    phoneNumber: '+237 671 999 000',
-    status: 'completed',
-    createdAt: dateAgo(105, 2),
-  },
-];
+const mapSupabaseMenuItem = (row: any): MenuItem => ({
+  id: String(row.id),
+  name: row.name,
+  category: row.category,
+  flavor: row.flavor || row.name,
+  description: row.description || undefined,
+  price: Number(row.price),
+  originalPrice:
+    row.original_price !== null && row.original_price !== undefined
+      ? Number(row.original_price)
+      : undefined,
+  discountPercent:
+    row.discount_percent !== null && row.discount_percent !== undefined
+      ? Number(row.discount_percent)
+      : undefined,
+  inStock: row.in_stock ?? true,
+  rating: row.rating !== undefined && row.rating !== null ? Number(row.rating) : 5.0,
+  imageUrl: row.image_url || undefined,
+  isSpecialOffer: row.is_special_offer ?? false,
+  offerTag: row.offer_tag || undefined,
+  isActive: row.is_active ?? true,
+  isArchived: row.is_archived ?? false,
+});
 
-const notifications: AdminNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'New Order Placed',
-    message: 'Order ORD-101 placed by Sam Rivera (6,000 XAF) awaiting approval.',
-    type: 'order',
-    read: false,
-    createdAt: dateAgo(0, 1),
-    orderId: 'ORD-101',
-  },
-  {
-    id: 'notif-2',
-    title: 'Payment Confirmed',
-    message: 'Orange Money payment of 8,000 XAF received for ORD-102.',
-    type: 'payment',
-    read: false,
-    createdAt: dateAgo(0, 3),
-    orderId: 'ORD-102',
-  },
-  {
-    id: 'notif-3',
-    title: 'Low Stock Alert',
-    message: 'Strawberry Swirl Gelato stock is running low. Please churn a fresh batch.',
-    type: 'stock',
-    read: false,
-    createdAt: dateAgo(0, 5),
-  },
-  {
-    id: 'notif-4',
-    title: 'New Customer Registered',
-    message: 'Diane Miller created a sweet tooth account from Yaoundé.',
-    type: 'customer',
-    read: true,
-    createdAt: dateAgo(1, 2),
-  },
-  {
-    id: 'notif-5',
-    title: 'Daily Sales Milestone',
-    message: 'Best Cream achieved 24,000 XAF in revenue today! +15% over last week.',
-    type: 'milestone',
-    read: true,
-    createdAt: dateAgo(1, 8),
-  },
-];
+const upsertMenuItemToSupabase = async (item: MenuItem): Promise<void> => {
+  const basePayload = {
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    flavor: item.flavor,
+    description: item.description,
+    price: item.price,
+    in_stock: item.inStock,
+    is_active: item.isActive ?? true,
+    is_archived: item.isArchived ?? false,
+    rating: item.rating,
+    image_url: item.imageUrl,
+    is_special_offer: item.isSpecialOffer ?? false,
+    offer_tag: item.offerTag,
+  };
+  try {
+    const { error } = await supabase.from('menu_items').upsert({
+      ...basePayload,
+      original_price: item.originalPrice ?? null,
+      discount_percent: item.discountPercent ?? null,
+    });
+    if (error && /original_price|discount_percent|column/i.test(error.message || '')) {
+      await supabase.from('menu_items').upsert(basePayload);
+    }
+  } catch {
+    // Graceful offline/test fallback
+  }
+};
+
+const mapSupabaseOrder = (o: any): Order => ({
+  id: String(o.id),
+  items: typeof o.items === 'string' ? JSON.parse(o.items) : (o.items || []),
+  totalAmount: Number(o.total_amount ?? o.totalAmount ?? 0),
+  paymentMethod: o.payment_method ?? o.paymentMethod ?? 'mtn-momo',
+  phoneNumber: o.phone_number ?? o.phoneNumber ?? '',
+  customerName: o.customer_name ?? o.customerName ?? 'Customer',
+  customerEmail: o.customer_email ?? o.customerEmail,
+  paymentStatus: o.payment_status ?? o.paymentStatus ?? 'paid',
+  status: o.status || 'pending',
+  statusHistory: o.status_history ?? o.statusHistory,
+  cancelReason: o.cancel_reason ?? o.cancelReason,
+  createdAt: o.created_at ?? o.createdAt ?? new Date().toISOString(),
+  deliveryAddress: o.delivery_address ?? o.deliveryAddress,
+  deliveryFee: o.delivery_fee ?? o.deliveryFee,
+  distanceKm: o.distance_km ?? o.distanceKm,
+  latitude: o.latitude,
+  longitude: o.longitude,
+  orderType: o.order_type ?? o.orderType,
+  preferredTime: o.preferred_time ?? o.preferredTime,
+  orderInstructions: o.order_instructions ?? o.orderInstructions,
+});
+
+const fetchLiveOrders = async (): Promise<Order[]> => {
+  try {
+    const { data: supaOrders, error } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(supaOrders)) {
+      const mapped = supaOrders.map(mapSupabaseOrder);
+      const orderMap = new Map<string, Order>();
+      mapped.forEach((o) => orderMap.set(o.id, o));
+      orders.forEach((o) => {
+        if (!orderMap.has(o.id)) orderMap.set(o.id, o);
+      });
+      const result = Array.from(orderMap.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      orders.splice(0, orders.length, ...result);
+      return result;
+    }
+  } catch {
+    // Graceful offline/test fallback
+  }
+  return [...orders];
+};
 
 app.get('/api/health', (_req: Request, res: Response<ApiResponse<{ status: string; esm: boolean }>>) => {
   res.json({
@@ -924,30 +423,11 @@ const requireStaffOrAbove = async (req: Request, res: Response, next: () => void
 app.get('/api/menu', async (_req: Request, res: Response<ApiResponse<MenuItem[]>>) => {
   try {
     const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
-    if (!error && supaMenu && supaMenu.length > 0) {
-      const merged = new Map<string, MenuItem>();
-      menuItems.forEach((m) => merged.set(m.id, m));
-      supaMenu.forEach((row: any) => {
-        merged.set(String(row.id), {
-          id: String(row.id),
-          name: row.name,
-          category: row.category,
-          flavor: row.flavor || row.name,
-          description: row.description || undefined,
-          price: Number(row.price),
-          inStock: row.in_stock ?? true,
-          rating: row.rating !== undefined ? Number(row.rating) : 5.0,
-          imageUrl: row.image_url || undefined,
-          isSpecialOffer: row.is_special_offer ?? false,
-          offerTag: row.offer_tag || undefined,
-          isActive: row.is_active ?? true,
-          isArchived: row.is_archived ?? false,
-        });
-      });
-      menuItems.splice(0, menuItems.length, ...Array.from(merged.values()));
+    if (!error && Array.isArray(supaMenu)) {
+      menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
     }
   } catch {
-    // Graceful fallback to in-memory menuItems
+    // Graceful offline/test fallback to runtime menuItems
   }
   res.json({
     success: true,
@@ -960,30 +440,65 @@ app.get('/api/menu', async (_req: Request, res: Response<ApiResponse<MenuItem[]>
 app.get('/api/toppings', async (_req: Request, res: Response) => {
   try {
     const { data: supaToppings, error } = await supabase.from('toppings').select('*');
-    if (!error && supaToppings && supaToppings.length > 0) {
-      supaToppings.forEach((row: any) => {
-        const existing = liveToppings.find((t) => t.id === String(row.id));
-        if (existing) {
-          existing.inStock = row.in_stock ?? existing.inStock;
-          existing.price = row.price !== undefined ? Number(row.price) : existing.price;
-        } else {
-          liveToppings.push({
-            id: String(row.id),
-            name: row.name,
-            tag: row.tag || '',
-            emoji: row.emoji || '🍓',
-            price: Number(row.price || 0),
-            inStock: row.in_stock ?? true,
-          });
-        }
-      });
+    if (!error && Array.isArray(supaToppings)) {
+      const mapped: ProductTopping[] = supaToppings.map((row: any) => ({
+        id: String(row.id),
+        name: row.name,
+        tag: row.tag || '',
+        emoji: row.emoji || '🍓',
+        price: Number(row.price || 0),
+        inStock: row.in_stock ?? true,
+      }));
+      liveToppings.splice(0, liveToppings.length, ...mapped);
     }
+  } catch {
+    // Graceful offline/test fallback
+  }
+  res.json({
+    success: true,
+    data: liveToppings,
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.post('/api/admin/toppings', requireAdmin, async (req: Request, res: Response) => {
+  const { id, name, tag, emoji, price, inStock } = req.body || {};
+  if (!name || price === undefined) {
+    return res.status(400).json({
+      success: false,
+      message: 'Topping name and price are required',
+      timestamp: new Date().toISOString(),
+    });
+  }
+  const newTopping: ProductTopping = {
+    id: id ? String(id) : `top-${Date.now()}`,
+    name: String(name).trim(),
+    tag: tag ? String(tag).trim() : '',
+    emoji: emoji || '🍓',
+    price: Number(price),
+    inStock: inStock !== undefined ? !!inStock : true,
+  };
+  const existingIdx = liveToppings.findIndex((t) => t.id === newTopping.id);
+  if (existingIdx >= 0) {
+    liveToppings[existingIdx] = newTopping;
+  } else {
+    liveToppings.push(newTopping);
+  }
+  try {
+    await supabase.from('toppings').upsert({
+      id: newTopping.id,
+      name: newTopping.name,
+      tag: newTopping.tag,
+      emoji: newTopping.emoji,
+      price: newTopping.price,
+      in_stock: newTopping.inStock,
+    });
   } catch {
     // Graceful fallback
   }
   res.json({
     success: true,
-    data: liveToppings,
+    data: newTopping,
     timestamp: new Date().toISOString(),
   });
 });
@@ -1447,7 +962,7 @@ app.put('/api/profile', async (req: Request, res: Response) => {
 
 // Create a new menu item (admin only)
 app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
-  const { name, category, flavor, description, price, imageUrl, rating, isSpecialOffer, offerTag, isActive, isArchived } = req.body;
+  const { name, category, flavor, description, price, originalPrice, discountPercent, imageUrl, rating, isSpecialOffer, offerTag, isActive, isArchived } = req.body;
   if (!name || !category || !flavor || price === undefined) {
     return res.status(400).json({
       success: false,
@@ -1463,34 +978,25 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
     flavor: String(flavor).trim(),
     description: description ? String(description).trim() : undefined,
     price: Number(price),
+    originalPrice:
+      originalPrice !== undefined && originalPrice !== null && originalPrice !== ''
+        ? Number(originalPrice)
+        : undefined,
+    discountPercent:
+      discountPercent !== undefined && discountPercent !== null && discountPercent !== ''
+        ? Number(discountPercent)
+        : undefined,
     inStock: true,
     isActive: isActive !== undefined ? !!isActive : true,
     isArchived: isArchived !== undefined ? !!isArchived : false,
     imageUrl: imageUrl || undefined,
     rating: rating !== undefined ? Number(rating) : undefined,
-    isSpecialOffer: !!isSpecialOffer,
+    isSpecialOffer: !!isSpecialOffer || category === 'special-offer',
     offerTag: offerTag || undefined,
   };
   menuItems.push(newItem);
-  try {
-    await supabase.from('menu_items').upsert({
-      id: newItem.id,
-      name: newItem.name,
-      category: newItem.category,
-      flavor: newItem.flavor,
-      description: newItem.description,
-      price: newItem.price,
-      in_stock: newItem.inStock,
-      is_active: newItem.isActive,
-      is_archived: newItem.isArchived,
-      rating: newItem.rating,
-      image_url: newItem.imageUrl,
-      is_special_offer: newItem.isSpecialOffer,
-      offer_tag: newItem.offerTag,
-    });
-  } catch {
-    // Graceful fallback
-  }
+  await upsertMenuItemToSupabase(newItem);
+  io.emit('menu:updated', menuItems);
   res.json({
     success: true,
     data: newItem,
@@ -1511,11 +1017,11 @@ app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Respon
       timestamp: new Date().toISOString(),
     });
   }
-  const { name, category, flavor, description, price, inStock, isActive, isArchived, imageUrl, rating, isSpecialOffer, offerTag } = req.body;
+  const { name, category, flavor, description, price, originalPrice, discountPercent, inStock, isActive, isArchived, imageUrl, rating, isSpecialOffer, offerTag } = req.body;
   const { role } = await getRequesterRole(req);
 
   // If modifying title, category, price, or core attributes: require admin
-  if (role !== 'admin' && (name !== undefined || price !== undefined || category !== undefined || flavor !== undefined || description !== undefined)) {
+  if (role !== 'admin' && (name !== undefined || price !== undefined || originalPrice !== undefined || discountPercent !== undefined || category !== undefined || flavor !== undefined || description !== undefined)) {
     return res.status(403).json({
       success: false,
       data: null as unknown as MenuItem,
@@ -1529,6 +1035,12 @@ app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Respon
   if (flavor !== undefined) item.flavor = String(flavor).trim();
   if (description !== undefined) item.description = description ? String(description).trim() : undefined;
   if (price !== undefined) item.price = Number(price);
+  if (originalPrice !== undefined) {
+    item.originalPrice = originalPrice !== null && originalPrice !== '' ? Number(originalPrice) : undefined;
+  }
+  if (discountPercent !== undefined) {
+    item.discountPercent = discountPercent !== null && discountPercent !== '' ? Number(discountPercent) : undefined;
+  }
   if (inStock !== undefined) item.inStock = !!inStock;
   if (isActive !== undefined) item.isActive = !!isActive;
   if (isArchived !== undefined) item.isArchived = !!isArchived;
@@ -1537,25 +1049,8 @@ app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Respon
   if (isSpecialOffer !== undefined) item.isSpecialOffer = !!isSpecialOffer;
   if (offerTag !== undefined) item.offerTag = offerTag || undefined;
 
-  try {
-    await supabase.from('menu_items').upsert({
-      id: item.id,
-      name: item.name,
-      category: item.category,
-      flavor: item.flavor,
-      description: item.description,
-      price: item.price,
-      in_stock: item.inStock,
-      is_active: item.isActive ?? true,
-      is_archived: item.isArchived ?? false,
-      rating: item.rating,
-      image_url: item.imageUrl,
-      is_special_offer: item.isSpecialOffer ?? false,
-      offer_tag: item.offerTag,
-    });
-  } catch {
-    // Graceful fallback
-  }
+  await upsertMenuItemToSupabase(item);
+  io.emit('menu:updated', menuItems);
 
   res.json({
     success: true,
@@ -1657,6 +1152,7 @@ app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<Api
   } catch {
     // Graceful fallback
   }
+  io.emit('menu:updated', menuItems);
   res.json({
     success: true,
     data: { id: itemId },
@@ -1678,39 +1174,7 @@ app.get('/api/orders', async (req: Request, res: Response<ApiResponse<Order[]>>)
       });
     }
   }
-  let allOrders = [...orders];
-  try {
-    const { data: supaOrders } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
-    if (supaOrders && Array.isArray(supaOrders) && supaOrders.length > 0) {
-      const orderMap = new Map<string, Order>();
-      allOrders.forEach((o) => orderMap.set(o.id, o));
-      supaOrders.forEach((o: any) => orderMap.set(o.id, {
-        id: o.id,
-        items: o.items || [],
-        totalAmount: Number(o.total_amount ?? o.totalAmount ?? 0),
-        paymentMethod: o.payment_method ?? o.paymentMethod ?? 'mtn-momo',
-        phoneNumber: o.phone_number ?? o.phoneNumber ?? '',
-        customerName: o.customer_name ?? o.customerName ?? 'Customer',
-        customerEmail: o.customer_email ?? o.customerEmail,
-        paymentStatus: o.payment_status ?? o.paymentStatus ?? 'paid',
-        status: o.status || 'pending',
-        statusHistory: o.status_history ?? o.statusHistory,
-        cancelReason: o.cancel_reason ?? o.cancelReason,
-        createdAt: o.created_at ?? o.createdAt,
-        deliveryAddress: o.delivery_address ?? o.deliveryAddress,
-        deliveryFee: o.delivery_fee ?? o.deliveryFee,
-        distanceKm: o.distance_km ?? o.distanceKm,
-        latitude: o.latitude,
-        longitude: o.longitude,
-        orderType: o.order_type ?? o.orderType,
-        preferredTime: o.preferred_time ?? o.preferredTime,
-        orderInstructions: o.order_instructions ?? o.orderInstructions,
-      }));
-      allOrders = Array.from(orderMap.values());
-    }
-  } catch {
-    // Graceful fallback to memory orders
-  }
+  let allOrders = await fetchLiveOrders();
 
   if (rawCustomerEmail) {
     allOrders = allOrders.filter((o) => o.customerEmail?.toLowerCase() === rawCustomerEmail);
@@ -1995,37 +1459,27 @@ app.get('/api/admin/analytics', requireSalesOrAdmin, async (req: Request, res: R
   const period = (req.query.period as 'daily' | 'weekly' | 'monthly') || 'daily';
   const customDays = req.query.days ? parseInt(req.query.days as string, 10) : undefined;
 
-  // 1. Retrieve orders from Supabase, fallback/merge with server orders
-  let allOrders = [...orders];
-  try {
-    const { data: supaOrders } = await supabase.from('orders').select('*');
-    if (supaOrders && Array.isArray(supaOrders) && supaOrders.length > 0) {
-      const orderMap = new Map<string, Order>();
-      allOrders.forEach((o) => orderMap.set(o.id, o));
-      supaOrders.forEach((o: any) => orderMap.set(o.id, o as Order));
-      allOrders = Array.from(orderMap.values());
-    }
-  } catch {
-    // Graceful fallback to memory orders
-  }
+  // 1. Retrieve live orders from Supabase
+  const allOrders = await fetchLiveOrders();
 
-  // 2. Retrieve registered customer count from Supabase
-  let registeredCustomers = users.filter((u) => u.role === 'customer').length + 18;
+  // 2. Retrieve registered customer count from Supabase (zero fake offset)
+  let registeredCustomers = 0;
   try {
     const { count, error } = await supabase
       .from('profiles')
       .select('id', { count: 'exact', head: true })
       .eq('role', 'customer');
-    if (!error && typeof count === 'number' && count > 0) {
-      registeredCustomers = Math.max(count, registeredCustomers);
+    if (!error && typeof count === 'number') {
+      registeredCustomers = count;
     } else {
       const { data: authData } = await supabase.auth.admin.listUsers();
-      if (authData?.users && authData.users.length > 0) {
-        registeredCustomers = Math.max(authData.users.length, registeredCustomers);
+      if (authData?.users) {
+        registeredCustomers = authData.users.length;
       }
     }
   } catch {
-    // Keep registeredCustomers
+    // Derive from unique customer emails in live orders if offline
+    registeredCustomers = new Set(allOrders.map((o) => o.customerEmail || o.phoneNumber).filter(Boolean)).size;
   }
 
   const now = Date.now();
@@ -2644,6 +2098,14 @@ app.delete('/api/admin/daily-menu/:id', requireAdmin, async (req: Request, res: 
 
 // GET /api/menu/daily — customer-facing: today's published menu with overrides applied
 app.get('/api/menu/daily', async (_req: Request, res: Response) => {
+  if (menuItems.length === 0) {
+    try {
+      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
+      if (!error && Array.isArray(supaMenu)) {
+        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
+      }
+    } catch {}
+  }
   await syncDailyMenusFromSupabase();
   const today = todayStr();
   const menu = dailyMenus.find((m) => m.date === today && m.isPublished);
@@ -2678,30 +2140,7 @@ app.get('/api/menu/daily', async (_req: Request, res: Response) => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 app.get('/api/admin/payments', requireSalesOrAdmin, async (_req: Request, res: Response) => {
-  // Try Supabase first
-  let sourceOrders: Order[] = [];
-  try {
-    const { data, error } = await supabase.from('orders').select('*').order('created_at', { ascending: false });
-    if (!error && data && data.length > 0) {
-      sourceOrders = data.map((row: any) => ({
-        id: row.id,
-        items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items || []),
-        totalAmount: row.total_amount || 0,
-        paymentMethod: row.payment_method || 'mtn-momo',
-        phoneNumber: row.phone_number || '',
-        customerName: row.customer_name || 'Customer',
-        paymentStatus: row.payment_status || 'pending',
-        status: row.status || 'pending',
-        createdAt: row.created_at || new Date().toISOString(),
-        deliveryAddress: row.delivery_address,
-      }));
-    }
-  } catch (_) { }
-
-  // Fallback to in-memory
-  if (sourceOrders.length === 0) {
-    sourceOrders = [...orders];
-  }
+  const sourceOrders = await fetchLiveOrders();
 
   const transactions: PaymentTransaction[] = sourceOrders.map((order) => ({
     id: `txn-${order.id}`,
@@ -2712,7 +2151,7 @@ app.get('/api/admin/payments', requireSalesOrAdmin, async (_req: Request, res: R
     amount: order.totalAmount,
     paymentMethod: order.paymentMethod,
     status: (order.paymentStatus as PaymentTransaction['status']) || 'pending',
-    providerRef: `REF-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
+    providerRef: `REF-${order.id.replace(/[^A-Z0-9]/gi, '').toUpperCase()}`,
     createdAt: order.createdAt,
     fee: Math.round(order.totalAmount * 0.015),
   }));
@@ -2728,21 +2167,7 @@ app.get('/api/admin/payments', requireSalesOrAdmin, async (_req: Request, res: R
 app.get('/api/admin/customers', requireSalesOrAdmin, async (_req: Request, res: Response) => {
   const customerMap = new Map<string, CustomerRecord>();
 
-  // 1. Seed / in-memory users with role === 'customer'
-  users.filter((u) => u.role === 'customer').forEach((u) => {
-    customerMap.set(u.email.toLowerCase(), {
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      phone: u.phone || '+237 670 000 000',
-      role: 'customer',
-      ordersCount: 0,
-      totalSpent: 0,
-      registeredAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-    });
-  });
-
-  // 2. Try fetching from Supabase profiles
+  // 1. Fetch from Supabase profiles
   try {
     const { data: profiles, error: profErr } = await supabase.from('profiles').select('*');
     if (!profErr && profiles && profiles.length > 0) {
@@ -2765,28 +2190,32 @@ app.get('/api/admin/customers', requireSalesOrAdmin, async (_req: Request, res: 
     }
   } catch (_) { }
 
-  // 3. Aggregate customer stats & phones from orders
-  let allOrders: Order[] = [];
+  // Also include Supabase Auth customer accounts if not yet in profiles
   try {
-    const { data: dbOrders, error: orderErr } = await supabase.from('orders').select('*');
-    if (!orderErr && dbOrders && dbOrders.length > 0) {
-      allOrders = dbOrders.map((row: any) => ({
-        id: row.id,
-        items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items || []),
-        totalAmount: row.total_amount || 0,
-        paymentMethod: row.payment_method || 'mtn-momo',
-        phoneNumber: row.phone_number || '',
-        customerName: row.customer_name || 'Customer',
-        customerEmail: row.customer_email || row.customerEmail,
-        status: row.status || 'pending',
-        createdAt: row.created_at || new Date().toISOString(),
-        deliveryAddress: row.delivery_address,
-      }));
+    const { data: authData } = await supabase.auth.admin.listUsers();
+    if (authData?.users) {
+      authData.users.forEach((au) => {
+        const email = (au.email || '').toLowerCase();
+        if (!email || customerMap.has(email)) return;
+        const metaRole = au.app_metadata?.role || au.user_metadata?.role || 'customer';
+        if (metaRole === 'customer') {
+          customerMap.set(email, {
+            id: au.id,
+            name: au.user_metadata?.full_name || au.user_metadata?.name || formatNameFromEmail(email),
+            email: au.email || email,
+            phone: au.phone || '+237 670 000 000',
+            role: 'customer',
+            ordersCount: 0,
+            totalSpent: 0,
+            registeredAt: au.created_at || new Date().toISOString(),
+          });
+        }
+      });
     }
   } catch (_) { }
-  if (allOrders.length === 0) {
-    allOrders = [...orders];
-  }
+
+  // 2. Aggregate customer stats & phones from live orders
+  const allOrders = await fetchLiveOrders();
 
   // Cross-reference orders with customers (prefer customerEmail, then phone, then name)
   allOrders.forEach((ord) => {
@@ -2940,7 +2369,38 @@ app.put('/api/admin/settings', requireAdmin, async (req: Request, res: Response)
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
+async function hydrateLiveDataOnBoot() {
+  try {
+    const [{ data: supaMenu }, { data: supaToppings }] = await Promise.all([
+      supabase.from('menu_items').select('*'),
+      supabase.from('toppings').select('*'),
+    ]);
+    if (Array.isArray(supaMenu)) {
+      menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
+    }
+    if (Array.isArray(supaToppings)) {
+      liveToppings.splice(
+        0,
+        liveToppings.length,
+        ...supaToppings.map((row: any) => ({
+          id: String(row.id),
+          name: row.name,
+          tag: row.tag || '',
+          emoji: row.emoji || '🍓',
+          price: Number(row.price || 0),
+          inStock: row.in_stock ?? true,
+        }))
+      );
+    }
+    await fetchLiveOrders();
+    await syncDailyMenusFromSupabase();
+  } catch {
+    // Offline fallback
+  }
+}
+
 if (process.env.NODE_ENV !== 'test') {
+  hydrateLiveDataOnBoot();
   server.listen(PORT, () => {
     console.log(`🍦 Best Cream API & Socket.IO running on http://localhost:${PORT}`);
   });

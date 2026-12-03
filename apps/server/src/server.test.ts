@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { server } from './index.js';
+import { resolveOfferDetails } from '@best-cream/shared';
 
 let baseUrl = '';
 
@@ -194,6 +195,22 @@ test('Reviews & Favorites: submit, list, delete with admin guard, and toggle fav
 });
 
 test('Toppings toggle (sales) & Daily Menu publish (admin)', async () => {
+  const createToppingRes = await fetch(`${baseUrl}/api/admin/toppings`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer bestcream-admin-session-token',
+    },
+    body: JSON.stringify({
+      id: 'choco-drizzle',
+      name: 'Warm Belgian Chocolate Ganache',
+      tag: 'Hot liquid cocoa drizzle',
+      emoji: '🍫',
+      price: 500,
+    }),
+  });
+  assert.equal(createToppingRes.status, 200);
+
   const toggleRes = await fetch(`${baseUrl}/api/toppings/choco-drizzle/toggle`, {
     method: 'PATCH',
     headers: { Authorization: 'Bearer bestcream-sales-session-token' },
@@ -245,5 +262,54 @@ test('GET /api/profile returns formatted or saved user name instead of generic V
 
   const fetchedAgain: any = await (await fetch(`${baseUrl}/api/profile?email=john.doe@example.com`)).json();
   assert.equal(fetchedAgain.data.name, 'John M. Doe');
+});
+
+test('Special Offers: Admin can create/edit offer and resolveOfferDetails computes discount from fields or description', async () => {
+  const createOfferRes = await fetch(`${baseUrl}/api/menu`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer bestcream-admin-session-token',
+    },
+    body: JSON.stringify({
+      name: 'Weekend Sundae Offer',
+      category: 'special-offer',
+      flavor: 'Vanilla + Chocolate + Pancakes',
+      description: '20% off weekend family bundle',
+      price: 4000,
+      originalPrice: 5000,
+      discountPercent: 20,
+      isSpecialOffer: true,
+      offerTag: '20% OFF Combo',
+    }),
+  });
+  assert.equal(createOfferRes.status, 200);
+  const created: any = await createOfferRes.json();
+  const offer = resolveOfferDetails(created.data);
+  assert.equal(offer.isOffer, true);
+  assert.equal(offer.originalPrice, 5000);
+  assert.equal(offer.offerPrice, 4000);
+  assert.equal(offer.discountPercent, 20);
+  assert.equal(offer.savingsAmount, 1000);
+
+  // Description-based discount when originalPrice is not explicitly set
+  const descOffer = resolveOfferDetails({
+    id: 'desc-1',
+    name: 'Description Promo',
+    category: 'special-offer',
+    flavor: 'Strawberry',
+    description: 'Enjoy 25% off this weekend treat!',
+    price: 4000,
+    inStock: true,
+    isSpecialOffer: true,
+  });
+  assert.equal(descOffer.discountPercent, 25);
+  assert.equal(descOffer.offerPrice, 3000);
+  assert.equal(descOffer.savingsAmount, 1000);
+
+  await fetch(`${baseUrl}/api/menu/${created.data.id}`, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer bestcream-admin-session-token' },
+  });
 });
 
