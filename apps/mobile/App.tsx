@@ -126,8 +126,9 @@ function MainApp() {
         apiUrl={API_URL}
         onAdminLoginSuccess={(admin) => {
           handleLoginSuccess(admin);
-          setUserRole('admin');
-          setCurrentScreen('admin');
+          const role = admin.role || 'admin';
+          setUserRole(role);
+          setCurrentScreen(role === 'sales' ? 'sales' : role === 'staff' ? 'staff' : 'admin');
         }}
         onBack={() => setCurrentScreen('welcome')}
       />
@@ -143,8 +144,9 @@ function MainApp() {
           apiUrl={API_URL}
           onAdminLoginSuccess={(admin) => {
             handleLoginSuccess(admin);
-            setUserRole('admin');
-            setCurrentScreen('admin');
+            const role = admin.role || 'admin';
+            setUserRole(role);
+            setCurrentScreen(role === 'sales' ? 'sales' : role === 'staff' ? 'staff' : 'admin');
           }}
           onBack={() => setCurrentScreen('welcome')}
         />

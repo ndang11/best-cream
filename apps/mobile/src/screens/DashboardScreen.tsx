@@ -535,16 +535,23 @@ export default function DashboardScreen({
           style: 'destructive',
           onPress: async () => {
             try {
-              const res = await fetch(`${apiUrl}/api/orders/${orderId}`, { method: 'DELETE' });
+              const headers: Record<string, string> = {};
+              if (authToken) {
+                headers.Authorization = `Bearer ${authToken}`;
+              }
+              const res = await fetch(`${apiUrl}/api/orders/${orderId}`, {
+                method: 'DELETE',
+                headers,
+              });
               const json = await res.json();
-              if (!res.ok && json?.message) {
-                Alert.alert('Cannot Delete', json.message);
+              if (!res.ok) {
+                Alert.alert('Cannot Delete', json?.message || 'Could not delete order.');
                 return;
               }
+              setOrders((prev) => prev.filter((o) => o.id !== orderId));
             } catch {
-              // Offline fallback: remove locally
+              Alert.alert('Connection Error', 'Could not delete order on the server. Please try again.');
             }
-            setOrders((prev) => prev.filter((o) => o.id !== orderId));
           },
         },
       ],

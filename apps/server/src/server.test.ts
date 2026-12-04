@@ -313,3 +313,88 @@ test('Special Offers: Admin can create/edit offer and resolveOfferDetails comput
   });
 });
 
+test('End-to-end Customer-to-Admin flow: Menu -> Order -> Notifications -> Analytics -> Payments -> Customers -> Status -> Cleanup', async () => {
+  const adminHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer bestcream-admin-session-token',
+  };
+
+  // 1. Admin creates product
+  const menuRes: any = await (
+    await fetch(`${baseUrl}/api/menu`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        name: 'E2E Mango Sorbet',
+        category: 'ice-cream',
+        flavor: 'Fresh Cameroon Mango',
+        price: 2500,
+      }),
+    })
+  ).json();
+  assert.equal(menuRes.success, true);
+
+  // 2. Empty order items rejected with 400
+  const emptyOrderRes = await fetch(`${baseUrl}/api/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: [], totalAmount: 0 }),
+  });
+  assert.equal(emptyOrderRes.status, 400);
+
+  // 3. Customer places order
+  const placeRes: any = await (
+    await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'E2E Buyer',
+        customerEmail: 'e2e.buyer@example.com',
+        phoneNumber: '+237670999888',
+        paymentMethod: 'orange-money',
+        totalAmount: 3500,
+        deliveryFee: 1000,
+        orderType: 'delivery',
+        deliveryAddress: 'Bastos, Yaoundé',
+        items: [{ id: 'it-1', menuItemId: menuRes.data.id, name: 'E2E Mango Sorbet', price: 2500, quantity: 1, category: 'ice-cream' }],
+      }),
+    })
+  ).json();
+  assert.equal(placeRes.success, true);
+  const orderId = placeRes.data.id;
+
+  // 4. Admin receives order, notification, analytics, payment & customer record
+  const [adminOrders, adminNotifs, adminAnalytics, adminPayments, adminCustomers]: any[] = await Promise.all([
+    fetch(`${baseUrl}/api/orders`, { headers: adminHeaders }).then((r) => r.json()),
+    fetch(`${baseUrl}/api/admin/notifications`, { headers: adminHeaders }).then((r) => r.json()),
+    fetch(`${baseUrl}/api/admin/analytics?period=daily&days=7`, { headers: adminHeaders }).then((r) => r.json()),
+    fetch(`${baseUrl}/api/admin/payments`, { headers: adminHeaders }).then((r) => r.json()),
+    fetch(`${baseUrl}/api/admin/customers`, { headers: adminHeaders }).then((r) => r.json()),
+  ]);
+
+  assert.ok(adminOrders.data.some((o: any) => o.id === orderId));
+  assert.ok(adminNotifs.data.notifications.some((n: any) => n.orderId === orderId));
+  assert.ok(adminAnalytics.data.statistics.totalOrders >= 1);
+  assert.ok(adminPayments.data.some((p: any) => p.orderId === orderId));
+  assert.ok(adminCustomers.data.some((c: any) => c.email === 'e2e.buyer@example.com'));
+
+  // 5. Staff/Admin progresses order to completed
+  for (const status of ['accepted', 'preparing', 'ready', 'out-for-delivery', 'completed']) {
+    const stRes = await fetch(`${baseUrl}/api/orders/${orderId}/status`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ status }),
+    });
+    assert.equal(stRes.status, 200);
+  }
+
+  // 6. Customer sees updated completed status
+  const custOrders: any = await (await fetch(`${baseUrl}/api/orders?customerEmail=e2e.buyer@example.com`)).json();
+  const tracked = custOrders.data.find((o: any) => o.id === orderId);
+  assert.equal(tracked?.status, 'completed');
+
+  // Cleanup
+  await fetch(`${baseUrl}/api/orders/${orderId}`, { method: 'DELETE', headers: adminHeaders });
+  await fetch(`${baseUrl}/api/menu/${menuRes.data.id}`, { method: 'DELETE', headers: adminHeaders });
+});
+

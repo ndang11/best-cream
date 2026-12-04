@@ -1008,6 +1008,14 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
 // Update an existing menu item (sales can toggle stock; admin can edit everything)
 app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!menuItems.some((m) => m.id === itemId)) {
+    try {
+      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
+      if (!error && Array.isArray(supaMenu)) {
+        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
+      }
+    } catch {}
+  }
   const item = menuItems.find((m) => m.id === itemId);
   if (!item) {
     return res.status(404).json({
@@ -1137,6 +1145,14 @@ app.post('/api/admin/upload-image', requireSalesOrAdmin, async (req: Request, re
 // Delete a menu item (admin only)
 app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!menuItems.some((m) => m.id === itemId)) {
+    try {
+      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
+      if (!error && Array.isArray(supaMenu)) {
+        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
+      }
+    } catch {}
+  }
   const index = menuItems.findIndex((m) => m.id === itemId);
   if (index === -1) {
     return res.status(404).json({
@@ -1785,12 +1801,24 @@ app.get('/api/users', requireAdmin, (_req: Request, res: Response<ApiResponse<Us
 });
 
 app.post('/api/auth/signup', async (req: Request, res: Response) => {
-  const { email, password, full_name } = req.body;
+  const { email, password, full_name } = req.body || {};
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanPassword = (password || '').trim();
+  if (!cleanEmail || !cleanPassword) {
+    return res.status(400).json({
+      success: false,
+      error: 'Email and password are required',
+      data: null,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  const resolvedFullName = (full_name || '').trim() || formatNameFromEmail(cleanEmail);
   const { data, error } = await supabase.auth.admin.createUser({
-    email,
-    password,
+    email: cleanEmail,
+    password: cleanPassword,
     email_confirm: true,
-    user_metadata: { full_name, role: 'customer' },
+    user_metadata: { full_name: resolvedFullName, role: 'customer' },
   });
   if (error) {
     return res.status(400).json({ success: false, error: error.message, data: null, timestamp: new Date().toISOString() });
@@ -1798,8 +1826,6 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
 
   // If profiles table exists, insert initial profile row & cache name
   if (data.user) {
-    const cleanEmail = (data.user.email || email || '').toLowerCase().trim();
-    const resolvedFullName = (full_name || '').trim() || formatNameFromEmail(cleanEmail);
     userProfiles.set(cleanEmail, {
       ...(userProfiles.get(cleanEmail) || { email: cleanEmail }),
       email: cleanEmail,
@@ -1808,7 +1834,7 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
     try {
       await supabase.from('profiles').insert({
         id: data.user.id,
-        email: data.user.email,
+        email: cleanEmail,
         full_name: resolvedFullName,
         role: 'customer',
       });
@@ -1817,7 +1843,28 @@ app.post('/api/auth/signup', async (req: Request, res: Response) => {
     }
   }
 
-  return res.json({ success: true, data: data.user, timestamp: new Date().toISOString() });
+  // Automatically sign in the newly created user so client gets a live JWT access_token
+  let accessToken: string | undefined;
+  try {
+    const { data: signInData } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: cleanPassword,
+    });
+    accessToken = signInData.session?.access_token;
+  } catch {
+    // Graceful fallback
+  }
+
+  return res.json({
+    success: true,
+    data: {
+      user: data.user,
+      access_token: accessToken,
+      name: resolvedFullName,
+      email: cleanEmail,
+    },
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.post('/api/auth/login', async (req: Request, res: Response) => {

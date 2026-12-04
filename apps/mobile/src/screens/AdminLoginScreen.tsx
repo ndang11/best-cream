@@ -30,6 +30,7 @@ interface AdminLoginFormValues {
 export interface AdminUserData {
   name: string;
   email: string;
+  role?: 'admin' | 'sales' | 'staff';
   token?: string;
 }
 
@@ -81,6 +82,7 @@ export default function AdminLoginScreen({
           onAdminLoginSuccess({
             name: json.data.user.name || 'Alex Johnson',
             email: json.data.user.email || cleanEmail,
+            role: json.data.user.role || 'admin',
             token: json.data.token || json.data.access_token,
           });
           return;

@@ -12,6 +12,7 @@ import {
   Animated,
   Pressable,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -165,31 +166,38 @@ export default function SignUpScreen({
   };
 
   const handleSignUpSubmit = async (values: SignUpFormValues) => {
+    const cleanEmail = values.email.trim().toLowerCase();
+    const cleanName = values.fullName.trim();
     try {
       if (apiUrl) {
         const res = await fetch(`${apiUrl}/api/auth/signup`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            email: values.email.trim(),
+            email: cleanEmail,
             password: values.password,
-            full_name: values.fullName.trim(),
+            full_name: cleanName,
           }),
         });
         const json = await res.json();
-        if (!json.success) {
-          console.warn('Backend signup message:', json.error);
+        if (!res.ok || !json.success) {
+          Alert.alert('Sign Up Failed', json.error || json.message || 'Could not create your account.');
+          return;
         }
+        onSignUpSuccess({
+          name: json.data?.name || cleanName,
+          email: json.data?.email || cleanEmail,
+          token: json.data?.access_token,
+        });
       } else {
         await new Promise<void>((r) => setTimeout(r, 800));
+        onSignUpSuccess({
+          name: cleanName,
+          email: cleanEmail,
+        });
       }
     } catch {
-      console.log('Using demo sign-up due to offline server');
-    } finally {
-      onSignUpSuccess({
-        name: values.fullName.trim(),
-        email: values.email.trim(),
-      });
+      Alert.alert('Connection Error', 'Could not reach the server. Please check your connection and try again.');
     }
   };
 
