@@ -151,24 +151,24 @@ function OrderCard({ order, onUpdateStatus, onDelete, onViewDetails, loading }: 
   // Next logical action for this order
   const nextAction: { status: OrderStatus; label: string; icon: string; color: string } | null = (() => {
     switch (s) {
-      case 'pending':   return { status: 'accepted',         label: 'Accept',         icon: 'checkmark-circle',  color: COLORS.pistachioGreen };
-      case 'accepted':  return { status: 'preparing',        label: 'Start Preparing', icon: 'flame-outline',    color: '#EA580C' };
-      case 'preparing': return { status: 'ready',            label: 'Mark Ready',      icon: 'bag-check-outline', color: '#2563EB' };
-      case 'ready':     return order.deliveryAddress
-                               ? { status: 'out-for-delivery', label: 'Out for Delivery', icon: 'bicycle-outline', color: '#7C3AED' }
-                               : { status: 'completed',        label: 'Mark Completed',   icon: 'checkmark-done-circle', color: '#059669' };
+      case 'pending': return { status: 'accepted', label: 'Accept', icon: 'checkmark-circle', color: COLORS.pistachioGreen };
+      case 'accepted': return { status: 'preparing', label: 'Start Preparing', icon: 'flame-outline', color: '#EA580C' };
+      case 'preparing': return { status: 'ready', label: 'Mark Ready', icon: 'bag-check-outline', color: '#2563EB' };
+      case 'ready': return order.deliveryAddress
+        ? { status: 'out-for-delivery', label: 'Out for Delivery', icon: 'bicycle-outline', color: '#7C3AED' }
+        : { status: 'completed', label: 'Mark Completed', icon: 'checkmark-done-circle', color: '#059669' };
       case 'out-for-delivery': return { status: 'completed', label: 'Mark Delivered', icon: 'checkmark-done-circle', color: '#059669' };
       default: return null;
     }
   })();
 
   const accentColor = s === 'pending' ? tw`bg-butterYellow`
-    : s === 'accepted'  ? tw`bg-pistachioGreen`
-    : s === 'preparing' ? tw`bg-orange-400`
-    : s === 'ready'     ? tw`bg-blue-400`
-    : s === 'out-for-delivery' ? tw`bg-purple-400`
-    : s === 'completed' ? tw`bg-emerald-400`
-    : tw`bg-red-300`;
+    : s === 'accepted' ? tw`bg-pistachioGreen`
+      : s === 'preparing' ? tw`bg-orange-400`
+        : s === 'ready' ? tw`bg-blue-400`
+          : s === 'out-for-delivery' ? tw`bg-purple-400`
+            : s === 'completed' ? tw`bg-emerald-400`
+              : tw`bg-red-300`;
 
   return (
     <View
@@ -1047,7 +1047,7 @@ function ProductEditModal({ visible, item, defaultOfferMode = false, onClose, on
 
             {/* Image Upload & Presets */}
             <Text style={labelStyle}>Product Image & Photo Presets</Text>
-            
+
             {/* Live Preview Box */}
             <View style={tw`bg-vanillaCream rounded-2xl p-3 border border-vanillaCreamDark mb-2`}>
               <View style={tw`flex-row items-center gap-3`}>
@@ -1837,8 +1837,8 @@ function OrderDetailsModal({
                             isCurrent
                               ? tw`bg-chocolateBrown border-2 border-strawberryPink`
                               : isDone
-                              ? tw`bg-pistachioGreen`
-                              : tw`bg-vanillaCreamDark`,
+                                ? tw`bg-pistachioGreen`
+                                : tw`bg-vanillaCreamDark`,
                           ]}
                         >
                           <Ionicons
@@ -1882,12 +1882,39 @@ function OrderDetailsModal({
   );
 }
 
+// ─── Shared Order Sorting Helper ──────────────────────────────────────────────
+
+const ORDER_STATUS_RANK: Record<string, number> = {
+  pending: 0,
+  accepted: 1,
+  approved: 1,
+  preparing: 2,
+  ready: 3,
+  'out-for-delivery': 4,
+  completed: 5,
+  received: 5,
+  cancelled: 6,
+  rejected: 7,
+};
+
+function sortOrdersByPriority(list: Order[]): Order[] {
+  return [...list].sort((a, b) => {
+    const rankA = ORDER_STATUS_RANK[a.status] ?? 99;
+    const rankB = ORDER_STATUS_RANK[b.status] ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+}
+
 // ─── Main AdminScreen ─────────────────────────────────────────────────────────
 
 export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: AdminScreenProps) {
   // Always use the admin session token; fall back to the static one for offline/demo
   const adminToken = authToken || 'bestcream-admin-session-token';
-  const adminHeaders = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` };
+  const adminHeaders = useMemo(
+    () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` }),
+    [adminToken]
+  );
   const { t, language } = useLanguage();
 
   // Tab state (default to overview dashboard)
@@ -2000,7 +2027,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       const res = await fetch(`${apiUrl}/api/admin/daily-menu`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success) setDailyMenus(json.data);
-    } catch (_) {}
+    } catch (_) { }
     setDmLoading(false);
   }, [apiUrl]);
 
@@ -2039,7 +2066,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       const res = await fetch(`${apiUrl}/api/admin/payments`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success) setPayments(json.data);
-    } catch (_) {}
+    } catch (_) { }
     setPaymentsLoading(false);
   }, [apiUrl]);
 
@@ -2073,7 +2100,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       if (json.success && Array.isArray(json.data)) {
         setCustomers(json.data);
       }
-    } catch (_) {}
+    } catch (_) { }
     setCustomersLoading(false);
   }, [apiUrl]);
 
@@ -2117,7 +2144,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       if (json.success && json.data) {
         setSettings(json.data);
       }
-    } catch (_) {}
+    } catch (_) { }
     setSettingsLoading(false);
   }, [apiUrl]);
 
@@ -2195,33 +2222,33 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
         prev.length > 0
           ? prev
           : [
-              {
-                id: 'n-1',
-                title: 'New Order Placed',
-                message: 'Order ORD-101 received from Sam Rivera (6,000 XAF) awaiting approval.',
-                type: 'order',
-                read: false,
-                createdAt: new Date().toISOString(),
-                orderId: 'ORD-101',
-              },
-              {
-                id: 'n-2',
-                title: 'Payment Confirmed',
-                message: 'Orange Money payment of 8,000 XAF confirmed for ORD-102.',
-                type: 'payment',
-                read: false,
-                createdAt: new Date(Date.now() - 3600000).toISOString(),
-                orderId: 'ORD-102',
-              },
-              {
-                id: 'n-3',
-                title: 'Low Stock Alert',
-                message: 'Strawberry Swirl Gelato stock is low. Prepare a new batch soon.',
-                type: 'stock',
-                read: false,
-                createdAt: new Date(Date.now() - 7200000).toISOString(),
-              },
-            ]
+            {
+              id: 'n-1',
+              title: 'New Order Placed',
+              message: 'Order ORD-101 received from Sam Rivera (6,000 XAF) awaiting approval.',
+              type: 'order',
+              read: false,
+              createdAt: new Date().toISOString(),
+              orderId: 'ORD-101',
+            },
+            {
+              id: 'n-2',
+              title: 'Payment Confirmed',
+              message: 'Orange Money payment of 8,000 XAF confirmed for ORD-102.',
+              type: 'payment',
+              read: false,
+              createdAt: new Date(Date.now() - 3600000).toISOString(),
+              orderId: 'ORD-102',
+            },
+            {
+              id: 'n-3',
+              title: 'Low Stock Alert',
+              message: 'Strawberry Swirl Gelato stock is low. Prepare a new batch soon.',
+              type: 'stock',
+              read: false,
+              createdAt: new Date(Date.now() - 7200000).toISOString(),
+            },
+          ]
       );
       setUnreadNotifCount(3);
     }
@@ -2234,7 +2261,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     setUnreadNotifCount((prev) => Math.max(0, prev - 1));
     try {
       await fetch(`${apiUrl}/api/admin/notifications/${id}/read`, { method: 'PATCH', headers: adminHeaders });
-    } catch {}
+    } catch { }
   };
 
   const handleMarkAllNotifsAsRead = async () => {
@@ -2242,7 +2269,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     setUnreadNotifCount(0);
     try {
       await fetch(`${apiUrl}/api/admin/notifications/mark-all-read`, { method: 'PATCH', headers: adminHeaders });
-    } catch {}
+    } catch { }
   };
 
   // Filtered notifications
@@ -2267,7 +2294,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     } finally {
       setAnalyticsLoading(false);
     }
-  }, [apiUrl, chartPeriod, chartDays]);
+  }, [apiUrl, adminHeaders, chartPeriod, chartDays]);
 
   // ── Fetch orders ────────────────────────────────────────────────────────────
   const fetchOrders = useCallback(async (silent = false) => {
@@ -2276,25 +2303,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       const res = await fetch(`${apiUrl}/api/orders`, { headers: adminHeaders });
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
-        const sorted = [...json.data].sort((a: Order, b: Order) => {
-          const rank: Record<string, number> = {
-            pending: 0,
-            accepted: 1,
-            approved: 1,
-            preparing: 2,
-            ready: 3,
-            'out-for-delivery': 4,
-            completed: 5,
-            received: 5,
-            cancelled: 6,
-            rejected: 7,
-          };
-          const rankA = rank[a.status] ?? 99;
-          const rankB = rank[b.status] ?? 99;
-          if (rankA !== rankB) return rankA - rankB;
-          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-        });
-        setOrders(sorted);
+        setOrders(sortOrdersByPriority(json.data));
         setLastRefresh(new Date());
       }
     } catch {
@@ -2303,7 +2312,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       setOrdersLoading(false);
       setRefreshing(false);
     }
-  }, [apiUrl]);
+  }, [apiUrl, adminHeaders]);
 
   // ── Fetch menu ──────────────────────────────────────────────────────────────
   const fetchMenu = useCallback(async () => {
@@ -2319,19 +2328,54 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     } finally {
       setProductsLoading(false);
     }
-  }, [apiUrl]);
+  }, [apiUrl, adminHeaders]);
 
-  // Initial and auto-poll data
+  // Initial load, live Socket.IO order listeners, and 15s fallback poll
   useEffect(() => {
     fetchOrders();
     fetchAnalytics(chartPeriod, chartDays);
     fetchNotifications();
+
+    const unsubCreated = onSocketEvent<Order>('order:created', (newOrder) => {
+      if (!newOrder?.id) return;
+      setOrders((prev) => {
+        const filtered = prev.filter((o) => o.id !== newOrder.id);
+        return sortOrdersByPriority([newOrder, ...filtered]);
+      });
+      setLastRefresh(new Date());
+      fetchNotifications();
+      fetchAnalytics(chartPeriod, chartDays, true);
+    });
+
+    const unsubOrdersUpdated = onSocketEvent<Order[]>('orders:updated', (allOrders) => {
+      if (!Array.isArray(allOrders)) return;
+      setOrders(sortOrdersByPriority(allOrders));
+      setLastRefresh(new Date());
+    });
+
+    const unsubStatusUpdated = onSocketEvent<Order>('order:status_updated', (updatedOrder) => {
+      if (!updatedOrder?.id) return;
+      setOrders((prev) =>
+        sortOrdersByPriority(
+          prev.some((o) => o.id === updatedOrder.id)
+            ? prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+            : [updatedOrder, ...prev]
+        )
+      );
+      setLastRefresh(new Date());
+    });
+
     const interval = setInterval(() => {
       fetchOrders(true);
       fetchAnalytics(chartPeriod, chartDays, true);
       fetchNotifications();
     }, 15000);
-    return () => clearInterval(interval);
+    return () => {
+      unsubCreated();
+      unsubOrdersUpdated();
+      unsubStatusUpdated();
+      clearInterval(interval);
+    };
   }, [fetchOrders, fetchAnalytics, fetchNotifications, chartPeriod, chartDays]);
 
   // Update chart whenever period or range changes
@@ -2411,8 +2455,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
 
   // ── Order status update ─────────────────────────────────────────────────────
   const STATUS_CONFIRM: Partial<Record<OrderStatus, { title: string; message: string; confirmText: string }>> = {
-    rejected:  { title: 'Reject Order',   message: 'Are you sure you want to reject this order? The customer will be notified.', confirmText: 'Reject' },
-    cancelled: { title: 'Cancel Order',   message: 'Cancel this order? The customer will be notified.', confirmText: 'Cancel Order' },
+    rejected: { title: 'Reject Order', message: 'Are you sure you want to reject this order? The customer will be notified.', confirmText: 'Reject' },
+    cancelled: { title: 'Cancel Order', message: 'Cancel this order? The customer will be notified.', confirmText: 'Cancel Order' },
     completed: { title: 'Mark Completed', message: 'Confirm the customer has received/picked up this order?', confirmText: 'Yes, Completed' },
   };
 
@@ -2432,15 +2476,15 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
             prev.map((o) =>
               o.id === orderId
                 ? {
-                    ...o,
-                    status: newStatus,
-                    statusHistory: [
-                      ...(o.statusHistory || []),
-                      { status: newStatus, changedAt: new Date().toISOString(), note },
-                    ],
-                    paymentStatus: (newStatus === 'accepted' || newStatus === 'completed') ? 'paid' : o.paymentStatus,
-                    cancelReason: note || o.cancelReason,
-                  }
+                  ...o,
+                  status: newStatus,
+                  statusHistory: [
+                    ...(o.statusHistory || []),
+                    { status: newStatus, changedAt: new Date().toISOString(), note },
+                  ],
+                  paymentStatus: (newStatus === 'accepted' || newStatus === 'completed') ? 'paid' : o.paymentStatus,
+                  cancelReason: note || o.cancelReason,
+                }
                 : o
             )
           );
@@ -2448,13 +2492,13 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
           setSelectedOrderDetails((prev) =>
             prev?.id === orderId
               ? {
-                  ...prev,
-                  status: newStatus,
-                  statusHistory: [
-                    ...(prev.statusHistory || []),
-                    { status: newStatus, changedAt: new Date().toISOString(), note },
-                  ],
-                }
+                ...prev,
+                status: newStatus,
+                statusHistory: [
+                  ...(prev.statusHistory || []),
+                  { status: newStatus, changedAt: new Date().toISOString(), note },
+                ],
+              }
               : prev
           );
         } else {
@@ -2493,7 +2537,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
             setActionLoading(orderId);
             try {
               await fetch(`${apiUrl}/api/orders/${orderId}`, { method: 'DELETE', headers: adminHeaders });
-            } catch {}
+            } catch { }
             setOrders((prev) => prev.filter((o) => o.id !== orderId));
             setActionLoading(null);
           },
@@ -2645,7 +2689,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
           onPress: async () => {
             try {
               await fetch(`${apiUrl}/api/menu/${id}`, { method: 'DELETE', headers: adminHeaders });
-            } catch {}
+            } catch { }
             setMenuItems((prev) => prev.filter((m) => m.id !== id));
             Alert.alert('🗑️', t('adminProductDeleted'));
           },
@@ -2737,8 +2781,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       categoryFilter === 'all'
         ? true
         : categoryFilter === 'special-offer'
-        ? m.category === 'special-offer' || m.isSpecialOffer
-        : m.category === categoryFilter;
+          ? m.category === 'special-offer' || m.isSpecialOffer
+          : m.category === categoryFilter;
 
     let matchesStatus = true;
     if (productStatusFilter === 'active') {
@@ -2886,30 +2930,30 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
               tab === 'overview'
                 ? 'bar-chart-outline'
                 : tab === 'orders'
-                ? 'receipt-outline'
-                : tab === 'products'
-                ? 'ice-cream-outline'
-                : tab === 'daily-menu'
-                ? 'calendar-outline'
-                : tab === 'payments'
-                ? 'card-outline'
-                : tab === 'customers'
-                ? 'people-outline'
-                : 'settings-outline';
+                  ? 'receipt-outline'
+                  : tab === 'products'
+                    ? 'ice-cream-outline'
+                    : tab === 'daily-menu'
+                      ? 'calendar-outline'
+                      : tab === 'payments'
+                        ? 'card-outline'
+                        : tab === 'customers'
+                          ? 'people-outline'
+                          : 'settings-outline';
             const tabLabel =
               tab === 'overview'
                 ? t('adminOverviewTab')
                 : tab === 'orders'
-                ? t('adminOrdersTab')
-                : tab === 'products'
-                ? t('adminProductsTab')
-                : tab === 'daily-menu'
-                ? 'Daily Menu'
-                : tab === 'payments'
-                ? 'Payments'
-                : tab === 'customers'
-                ? 'Customers'
-                : 'Settings';
+                  ? t('adminOrdersTab')
+                  : tab === 'products'
+                    ? t('adminProductsTab')
+                    : tab === 'daily-menu'
+                      ? 'Daily Menu'
+                      : tab === 'payments'
+                        ? 'Payments'
+                        : tab === 'customers'
+                          ? 'Customers'
+                          : 'Settings';
             return (
               <TouchableOpacity
                 key={tab}
@@ -3153,8 +3197,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                   p === 'daily'
                     ? t('chartDaily')
                     : p === 'weekly'
-                    ? t('chartWeekly')
-                    : t('chartMonthly');
+                      ? t('chartWeekly')
+                      : t('chartMonthly');
                 return (
                   <TouchableOpacity
                     key={p}
@@ -3273,8 +3317,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                             isSelected
                               ? tw`bg-chocolateBrown border-2 border-strawberryPink`
                               : isHighest
-                              ? tw`bg-strawberryPink border border-white shadow-sm`
-                              : tw`bg-butterYellowLight border border-butterYellow`,
+                                ? tw`bg-strawberryPink border border-white shadow-sm`
+                                : tw`bg-butterYellowLight border border-butterYellow`,
                           ]}
                         />
 
@@ -3676,14 +3720,14 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
             contentContainerStyle={tw`px-5 pb-2 gap-2`}
           >
             {([
-              { key: 'all',              label: 'All',           emoji: '📋' },
-              { key: 'pending',          label: 'Pending',       emoji: '⏳' },
-              { key: 'accepted',         label: 'Accepted',      emoji: '✅' },
-              { key: 'preparing',        label: 'Preparing',     emoji: '👨‍🍳' },
-              { key: 'ready',            label: 'Ready',         emoji: '🎉' },
-              { key: 'out-for-delivery', label: 'On the Way',    emoji: '🛵' },
-              { key: 'completed',        label: 'Completed',     emoji: '✔️' },
-              { key: 'rejected',         label: 'Rejected',      emoji: '❌' },
+              { key: 'all', label: 'All', emoji: '📋' },
+              { key: 'pending', label: 'Pending', emoji: '⏳' },
+              { key: 'accepted', label: 'Accepted', emoji: '✅' },
+              { key: 'preparing', label: 'Preparing', emoji: '👨‍🍳' },
+              { key: 'ready', label: 'Ready', emoji: '🎉' },
+              { key: 'out-for-delivery', label: 'On the Way', emoji: '🛵' },
+              { key: 'completed', label: 'Completed', emoji: '✔️' },
+              { key: 'rejected', label: 'Rejected', emoji: '❌' },
             ] as { key: FilterTab; label: string; emoji: string }[]).map(({ key: tab, label, emoji }) => {
               const active = tab === activeFilter;
               return (
@@ -3794,8 +3838,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                     {searchQuery
                       ? `No results for "${searchQuery}"`
                       : dateFilter !== 'all'
-                      ? 'No orders match the selected date range'
-                      : `No ${activeFilter === 'all' ? '' : activeFilter + ' '}orders yet`}
+                        ? 'No orders match the selected date range'
+                        : `No ${activeFilter === 'all' ? '' : activeFilter + ' '}orders yet`}
                   </Text>
                 </View>
               ) : (
@@ -4688,8 +4732,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                   item.status === 'paid'
                     ? { bg: tw`bg-pistachioGreen/10 border-pistachioGreen/30`, text: tw`text-green-700`, badge: tw`bg-pistachioGreen` }
                     : item.status === 'pending'
-                    ? { bg: tw`bg-amber-50 border-amber-200`, text: tw`text-amber-700`, badge: tw`bg-amber-400` }
-                    : { bg: tw`bg-red-50 border-red-200`, text: tw`text-red-700`, badge: tw`bg-red-500` };
+                      ? { bg: tw`bg-amber-50 border-amber-200`, text: tw`text-amber-700`, badge: tw`bg-amber-400` }
+                      : { bg: tw`bg-red-50 border-red-200`, text: tw`text-red-700`, badge: tw`bg-red-500` };
                 return (
                   <TouchableOpacity
                     onPress={() => { setSelectedPayment(item); setPaymentDetailVisible(true); }}

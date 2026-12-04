@@ -943,40 +943,20 @@ export default function DashboardScreen({
       });
 
       const json: ApiResponse<Order> = await res.json();
-      if (json.success) {
+      if (res.ok && json.success && json.data) {
         setOrders((prev) => [json.data, ...prev]);
         clearCart();
         closeCartModal();
         setActiveTab('orders');
         setSelectedOrderForTracking(json.data);
       } else {
-        throw new Error('Order submission failed');
+        throw new Error(json.message || 'Order submission failed. Please try again.');
       }
-    } catch {
-      const fallbackNewOrder: Order = {
-        id: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-        items: orderItems,
-        totalAmount: grandTotal,
-        paymentMethod,
-        phoneNumber,
-        customerName: customerName || 'Valued Customer',
-        customerEmail: userEmail,
-        orderType,
-        preferredTime,
-        orderInstructions,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-        deliveryAddress: deliveryAddressValue,
-        deliveryFee,
-        distanceKm: orderType === 'pickup' ? 0 : (locationResult?.distanceKm ?? 0),
-        latitude: orderType === 'pickup' ? STORE_LOCATION.latitude : locationResult?.latitude,
-        longitude: orderType === 'pickup' ? STORE_LOCATION.longitude : locationResult?.longitude,
-      };
-      setOrders((prev) => [fallbackNewOrder, ...prev]);
-      clearCart();
-      closeCartModal();
-      setActiveTab('orders');
-      setSelectedOrderForTracking(fallbackNewOrder);
+    } catch (err: any) {
+      Alert.alert(
+        'Order Not Placed',
+        err?.message || 'Could not reach the store server. Your cart is saved — please check your connection and try again.'
+      );
     } finally {
       setPlacingOrder(false);
     }

@@ -148,3 +148,30 @@ CREATE TABLE IF NOT EXISTS public.daily_menus (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 13. Orders table
+CREATE TABLE IF NOT EXISTS public.orders (
+  id TEXT PRIMARY KEY,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  total_amount NUMERIC NOT NULL DEFAULT 0,
+  payment_method TEXT NOT NULL DEFAULT 'mtn-momo',
+  phone_number TEXT NOT NULL DEFAULT '',
+  customer_name TEXT,
+  customer_email TEXT,
+  payment_status TEXT DEFAULT 'paid',
+  status TEXT NOT NULL DEFAULT 'pending',
+  status_history JSONB DEFAULT '[]'::jsonb,
+  cancel_reason TEXT,
+  delivery_address TEXT,
+  delivery_fee NUMERIC,
+  distance_km NUMERIC,
+  latitude DOUBLE PRECISION,
+  longitude DOUBLE PRECISION,
+  order_type TEXT,
+  preferred_time TEXT,
+  order_instructions TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS customer_email TEXT;
+

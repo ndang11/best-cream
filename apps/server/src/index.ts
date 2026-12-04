@@ -1187,12 +1187,55 @@ app.get('/api/orders', async (req: Request, res: Response<ApiResponse<Order[]>>)
   });
 });
 
+const insertOrderToSupabase = async (newOrder: Order): Promise<void> => {
+  const basePayload = {
+    id: newOrder.id,
+    items: newOrder.items,
+    total_amount: newOrder.totalAmount,
+    payment_method: newOrder.paymentMethod,
+    phone_number: newOrder.phoneNumber,
+    customer_name: newOrder.customerName,
+    payment_status: newOrder.paymentStatus,
+    status: newOrder.status,
+    status_history: newOrder.statusHistory,
+    created_at: newOrder.createdAt,
+    delivery_address: newOrder.deliveryAddress,
+    delivery_fee: newOrder.deliveryFee,
+    distance_km: newOrder.distanceKm,
+    latitude: newOrder.latitude,
+    longitude: newOrder.longitude,
+    order_type: newOrder.orderType,
+    preferred_time: newOrder.preferredTime,
+    order_instructions: newOrder.orderInstructions,
+  };
+  try {
+    const { error } = await supabase.from('orders').insert({
+      ...basePayload,
+      customer_email: newOrder.customerEmail ?? null,
+    });
+    if (error && /customer_email|column/i.test(error.message || '')) {
+      await supabase.from('orders').insert(basePayload);
+    }
+  } catch {
+    // Graceful fallback if Supabase table is not configured or offline
+  }
+};
+
 app.post('/api/orders', async (req: Request, res: Response<ApiResponse<Order>>) => {
   const { items, totalAmount, paymentMethod, phoneNumber, customerName, customerEmail, paymentStatus, deliveryAddress, deliveryFee, distanceKm, latitude, longitude, orderType, preferredTime, orderInstructions } = req.body;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({
+      success: false,
+      data: null as unknown as Order,
+      message: 'At least one order item is required.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+
   const newOrder: Order = {
     id: `ORD-${Date.now().toString().slice(-4)}`,
-    items: items || [],
-    totalAmount: totalAmount || 0,
+    items,
+    totalAmount: Number(totalAmount) || 0,
     paymentMethod: paymentMethod || 'mtn-momo',
     phoneNumber: phoneNumber || '',
     customerName: customerName || (phoneNumber ? `Customer (${phoneNumber.slice(-4)})` : 'Valued Customer'),
@@ -1212,31 +1255,7 @@ app.post('/api/orders', async (req: Request, res: Response<ApiResponse<Order>>) 
   };
   orders.unshift(newOrder);
 
-  // Attempt to save order to Supabase
-  try {
-    await supabase.from('orders').insert({
-      id: newOrder.id,
-      items: newOrder.items,
-      total_amount: newOrder.totalAmount,
-      payment_method: newOrder.paymentMethod,
-      phone_number: newOrder.phoneNumber,
-      customer_name: newOrder.customerName,
-      payment_status: newOrder.paymentStatus,
-      status: newOrder.status,
-      status_history: newOrder.statusHistory,
-      created_at: newOrder.createdAt,
-      delivery_address: newOrder.deliveryAddress,
-      delivery_fee: newOrder.deliveryFee,
-      distance_km: newOrder.distanceKm,
-      latitude: newOrder.latitude,
-      longitude: newOrder.longitude,
-      order_type: newOrder.orderType,
-      preferred_time: newOrder.preferredTime,
-      order_instructions: newOrder.orderInstructions,
-    });
-  } catch {
-    // Graceful fallback if Supabase table is not configured or offline
-  }
+  await insertOrderToSupabase(newOrder);
 
   // Automatically trigger a real-time admin notification
   const newNotif: AdminNotification = {
@@ -1291,6 +1310,9 @@ app.patch('/api/orders/:id/status', requireStaffOrAbove, async (req: Request, re
     });
   }
 
+  if (!orders.some((o) => o.id === orderId)) {
+    await fetchLiveOrders();
+  }
   const order = orders.find((o) => o.id === orderId);
   if (!order) {
     return res.status(404).json({
@@ -1372,6 +1394,9 @@ app.patch('/api/orders/:id/receive', requireStaffOrAbove, (req: Request, res: Re
 
 app.delete('/api/orders/:id', async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
   const orderId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (!orders.some((o) => o.id === orderId)) {
+    await fetchLiveOrders();
+  }
   const index = orders.findIndex((o) => o.id === orderId);
   if (index === -1) {
     return res.status(404).json({
