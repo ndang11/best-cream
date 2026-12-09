@@ -77,7 +77,7 @@ interface DashboardScreenProps {
 
 type TabType = 'menu' | 'orders' | 'deals' | 'profile';
 type CategoryFilter = 'all' | ProductCategory;
-type OrderFilterType = 'all' | 'active' | 'pending' | 'completed';
+type OrderFilterType = 'all' | 'active' | 'completed';
 
 function formatOrderDate(iso: string, lang: Language = 'en'): string {
   try {
@@ -226,7 +226,6 @@ export default function DashboardScreen({
   const [placingOrder, setPlacingOrder] = useState(false);
   const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<Order | null>(null);
   const [orderFilter, setOrderFilter] = useState<OrderFilterType>('all');
-  const [orderSearchQuery, setOrderSearchQuery] = useState('');
   const [refreshingOrders, setRefreshingOrders] = useState(false);
   const [downloadingOrderId, setDownloadingOrderId] = useState<string | null>(null);
 
@@ -261,7 +260,7 @@ export default function DashboardScreen({
         } else {
           setDailyMenu(null);
         }
-      } catch {}
+      } catch { }
 
       const res = await fetch(`${apiUrl}/api/menu`);
       const json: ApiResponse<MenuItem[]> = await res.json();
@@ -299,7 +298,7 @@ export default function DashboardScreen({
       if (json.success && json.data) {
         setBusinessSettings(json.data);
       }
-    } catch {}
+    } catch { }
   };
 
   const handleRefreshOrders = () => {
@@ -363,34 +362,30 @@ export default function DashboardScreen({
     setDownloadingOrderId(null);
   };
 
+  const isOrderCompleted = (status: Order['status']) =>
+    status === 'completed' || (status as string) === 'received';
+
+  const isOrderClosed = (status: Order['status']) =>
+    isOrderCompleted(status) || status === 'rejected' || status === 'cancelled';
+
   const orderCounts = {
     all: orders.length,
-    active: orders.filter((o) => o.status !== 'completed' && (o.status as string) !== 'received' && o.status !== 'rejected' && o.status !== 'cancelled').length,
-    pending: orders.filter((o) => o.status === 'pending').length,
-    completed: orders.filter((o) => o.status === 'completed' || (o.status as string) === 'received').length,
+    active: orders.filter((o) => !isOrderClosed(o.status)).length,
+    completed: orders.filter((o) => isOrderCompleted(o.status)).length,
   };
 
-  const filteredOrders = orders.filter((order) => {
-    if (orderFilter === 'active' && (order.status === 'completed' || (order.status as string) === 'received' || order.status === 'rejected' || order.status === 'cancelled')) {
-      return false;
-    }
-    if (orderFilter === 'pending' && order.status !== 'pending') {
-      return false;
-    }
-    if (orderFilter === 'completed' && order.status !== 'completed' && (order.status as string) !== 'received') {
-      return false;
-    }
-
-    if (!orderSearchQuery.trim()) return true;
-    const query = orderSearchQuery.toLowerCase();
-    const matchesId = order.id.toLowerCase().includes(query);
-    const matchesAddress = order.deliveryAddress?.toLowerCase().includes(query) ?? false;
-    const matchesItems = order.items.some(
-      (item) => item.name.toLowerCase().includes(query) || (item.flavor && item.flavor.toLowerCase().includes(query))
-    );
-    const matchesPhone = order.phoneNumber?.toLowerCase().includes(query) ?? false;
-    return matchesId || matchesAddress || matchesItems || matchesPhone;
-  });
+  const filteredOrders = [...orders]
+    .filter((order) => {
+      if (orderFilter === 'active') return !isOrderClosed(order.status);
+      if (orderFilter === 'completed') return isOrderClosed(order.status);
+      return true;
+    })
+    .sort((a, b) => {
+      const aClosed = isOrderClosed(a.status) ? 1 : 0;
+      const bClosed = isOrderClosed(b.status) ? 1 : 0;
+      if (aClosed !== bClosed) return aClosed - bClosed;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
   useEffect(() => {
     fetchMenu();
@@ -512,52 +507,6 @@ export default function DashboardScreen({
   };
 
   const clearCart = () => setCart([]);
-
-  // Delete an order with confirmation
-  const deleteOrder = (orderId: string) => {
-    const target = orders.find((o) => o.id === orderId);
-    const activeStatuses = ['accepted', 'preparing', 'ready', 'out-for-delivery'];
-    if (target && activeStatuses.includes(target.status)) {
-      Alert.alert(
-        'Order In Progress',
-        'Orders currently being prepared or delivered cannot be deleted. Please contact the shop if you need help.'
-      );
-      return;
-    }
-
-    Alert.alert(
-      'Delete Order',
-      'Are you sure you want to remove this order?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const headers: Record<string, string> = {};
-              if (authToken) {
-                headers.Authorization = `Bearer ${authToken}`;
-              }
-              const res = await fetch(`${apiUrl}/api/orders/${orderId}`, {
-                method: 'DELETE',
-                headers,
-              });
-              const json = await res.json();
-              if (!res.ok) {
-                Alert.alert('Cannot Delete', json?.message || 'Could not delete order.');
-                return;
-              }
-              setOrders((prev) => prev.filter((o) => o.id !== orderId));
-            } catch {
-              Alert.alert('Connection Error', 'Could not delete order on the server. Please try again.');
-            }
-          },
-        },
-      ],
-      { cancelable: true }
-    );
-  };
 
   // ── Location: use GPS automatically ─────────────────────────────────────────
   const detectGPSLocation = async () => {
@@ -1362,9 +1311,9 @@ export default function DashboardScreen({
                 <Text style={tw`text-strawberryPink font-black`}>
                   {sortBy === 'default' ? t('sortDefault')
                     : sortBy === 'price-asc' ? t('sortPriceLowHigh')
-                    : sortBy === 'price-desc' ? t('sortPriceHighLow')
-                    : sortBy === 'popular' ? t('sortPopular')
-                    : t('sortNew')}
+                      : sortBy === 'price-desc' ? t('sortPriceHighLow')
+                        : sortBy === 'popular' ? t('sortPopular')
+                          : t('sortNew')}
                 </Text>
               </Text>
             </TouchableOpacity>
@@ -1844,16 +1793,16 @@ export default function DashboardScreen({
               {selectedCategory === 'all'
                 ? 'Fresh Today'
                 : selectedCategory === 'ice-cream'
-                ? 'Daily Ice Cream Flavors'
-                : selectedCategory === 'pancake'
-                ? 'Warm Fluffy Pancakes'
-                : selectedCategory === 'topping'
-                ? 'Delicious Extras & Toppings'
-                : selectedCategory === 'drink'
-                ? 'Chilled & Hot Drinks'
-                : selectedCategory === 'special-offer'
-                ? 'Special Offers & Bundles'
-                : 'Special Combo Stacks'}
+                  ? 'Daily Ice Cream Flavors'
+                  : selectedCategory === 'pancake'
+                    ? 'Warm Fluffy Pancakes'
+                    : selectedCategory === 'topping'
+                      ? 'Delicious Extras & Toppings'
+                      : selectedCategory === 'drink'
+                        ? 'Chilled & Hot Drinks'
+                        : selectedCategory === 'special-offer'
+                          ? 'Special Offers & Bundles'
+                          : 'Special Combo Stacks'}
             </Text>
             <View style={tw`bg-surfaceBright px-2.5 py-1 rounded-full border border-borderSubtle`}>
               <Text style={tw`text-xs font-black text-chocolateBrownMuted`}>
@@ -1999,7 +1948,7 @@ export default function DashboardScreen({
         </ScrollView>
       )}
 
-      {/* ── Tab Content: Orders ── */}
+      {/* ── Tab Content: Orders (Customer-Only Best Cream View) ── */}
       {activeTab === 'orders' && (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -2013,109 +1962,47 @@ export default function DashboardScreen({
             />
           }
         >
-          {/* 1. Header & Title */}
-          <View style={tw`flex-row justify-between items-center mb-3`}>
-            <View>
-              <Text style={tw`text-2xl font-black text-chocolateBrown`}>{t('myOrders')} 🧾</Text>
-              <Text style={tw`text-xs text-chocolateBrownMuted mt-0.5`}>
+          {/* 1. Clean Best Cream Orders Header */}
+          <View style={tw`flex-row justify-between items-center mb-3.5`}>
+            <View style={tw`flex-1 mr-3`}>
+              <Text style={tw`text-2xl font-black text-chocolateBrown tracking-tight`}>
+                {t('myOrders')} 🍨
+              </Text>
+              <Text style={tw`text-xs font-medium text-chocolateBrownMuted mt-0.5`}>
                 {t('ordersSubtitle')}
               </Text>
             </View>
             <TouchableOpacity
               onPress={handleRefreshOrders}
-              style={tw`w-10 h-10 rounded-2xl bg-white items-center justify-center border border-strawberryPink/30 shadow-xs`}
-              activeOpacity={0.7}
+              style={tw`w-10 h-10 rounded-full bg-white items-center justify-center border border-borderSubtle shadow-xs`}
+              activeOpacity={0.75}
             >
               {refreshingOrders ? (
                 <ActivityIndicator size="small" color={COLORS.strawberryPink} />
               ) : (
-                <Ionicons name="reload-outline" size={18} color={COLORS.strawberryPink} />
+                <Ionicons name="refresh-outline" size={18} color={COLORS.chocolateBrown} />
               )}
             </TouchableOpacity>
           </View>
 
-          {/* 2. Quick Stat Overview Cards (Vibrant, Eye-Catching Triad) */}
-          <View style={tw`flex-row gap-2.5 mb-3.5`}>
-            {/* Total Orders (Strawberry Pink) */}
-            <View style={tw`flex-1 bg-white p-3 rounded-2xl border-2 border-strawberryPink/30 shadow-xs`}>
-              <View style={tw`flex-row items-center justify-between mb-1.5`}>
-                <View style={tw`w-7 h-7 rounded-xl bg-strawberryPinkLight items-center justify-center`}>
-                  <Text style={tw`text-xs`}>🧾</Text>
-                </View>
-                <View style={tw`bg-strawberryPinkLight px-1.5 py-0.2 rounded-md`}>
-                  <Text style={tw`text-[9px] font-black text-strawberryPink`}>ALL</Text>
-                </View>
-              </View>
-              <Text style={tw`text-2xl font-black text-strawberryPink`}>{orderCounts.all}</Text>
-              <Text style={tw`text-[10px] font-black text-chocolateBrown uppercase tracking-wider mt-0.5`}>{t('totalPlaced')}</Text>
-            </View>
-
-            {/* In Progress (Warm Radiant Amber / Gold) */}
-            <View style={tw`flex-1 bg-amber-50/90 p-3 rounded-2xl border-2 border-amber-300 shadow-xs`}>
-              <View style={tw`flex-row items-center justify-between mb-1.5`}>
-                <View style={tw`w-7 h-7 rounded-xl bg-amber-100 items-center justify-center`}>
-                  <Text style={tw`text-xs`}>🛵</Text>
-                </View>
-                <View style={tw`w-2 h-2 rounded-full bg-amber-500`} />
-              </View>
-              <Text style={tw`text-2xl font-black text-amber-700`}>{orderCounts.active}</Text>
-              <Text style={tw`text-[10px] font-black text-amber-900 uppercase tracking-wider mt-0.5`}>{t('activeOrders')}</Text>
-            </View>
-
-            {/* Completed (Fresh Emerald Celebration) */}
-            <View style={tw`flex-1 bg-emerald-50/90 p-3 rounded-2xl border-2 border-emerald-300 shadow-xs`}>
-              <View style={tw`flex-row items-center justify-between mb-1.5`}>
-                <View style={tw`w-7 h-7 rounded-xl bg-emerald-100 items-center justify-center`}>
-                  <Text style={tw`text-xs`}>🎉</Text>
-                </View>
-                <View style={tw`w-2 h-2 rounded-full bg-emerald-500`} />
-              </View>
-              <Text style={tw`text-2xl font-black text-emerald-700`}>{orderCounts.completed}</Text>
-              <Text style={tw`text-[10px] font-black text-emerald-900 uppercase tracking-wider mt-0.5`}>{t('completedOrders')}</Text>
-            </View>
-          </View>
-
-          {/* 3. Search Bar */}
-          <View style={tw`flex-row items-center bg-white border border-borderSubtle rounded-2xl px-3.5 py-2.5 mb-3 shadow-xs`}>
-            <Ionicons name="search" size={16} color={COLORS.strawberryPink} />
-            <TextInput
-              style={tw`flex-1 text-xs text-chocolateBrown ml-2 font-semibold`}
-              placeholder={t('searchOrdersPlaceholder')}
-              placeholderTextColor={COLORS.chocolateBrownMuted}
-              value={orderSearchQuery}
-              onChangeText={setOrderSearchQuery}
-              returnKeyType="search"
-            />
-            {orderSearchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setOrderSearchQuery('')} style={tw`p-1`}>
-                <Ionicons name="close-circle" size={16} color={COLORS.chocolateBrownMuted} />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* 4. Filter Chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={tw`gap-2 pb-3`}
-          >
-            {[
-              { id: 'all', label: t('allTab'), count: orderCounts.all },
-              { id: 'active', label: t('activeTab'), count: orderCounts.active },
-              { id: 'pending', label: t('pendingTab'), count: orderCounts.pending },
-              { id: 'completed', label: t('completedTab'), count: orderCounts.completed },
-            ].map((tab) => {
+          {/* 2. Simple Customer Segmented Filter (All · Active · Past) */}
+          <View style={tw`flex-row bg-white p-1.5 rounded-2xl border border-borderSubtle mb-4 shadow-xs`}>
+            {(
+              [
+                { id: 'all', label: t('allTab'), count: orderCounts.all },
+                { id: 'active', label: t('activeTab'), count: orderCounts.active },
+                { id: 'completed', label: language === 'fr' ? 'Passées' : 'Past', count: orderCounts.completed },
+              ] as const
+            ).map((tab) => {
               const active = orderFilter === tab.id;
               return (
                 <TouchableOpacity
                   key={tab.id}
                   style={[
-                    tw`flex-row items-center gap-1.5 px-3.5 py-2 rounded-2xl border`,
-                    active
-                      ? tw`bg-strawberryPink border-strawberryPink shadow-sm`
-                      : tw`bg-white border-borderSubtle shadow-xs`,
+                    tw`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 rounded-xl`,
+                    active && tw`bg-strawberryPink shadow-xs`,
                   ]}
-                  onPress={() => setOrderFilter(tab.id as OrderFilterType)}
+                  onPress={() => setOrderFilter(tab.id)}
                   activeOpacity={0.8}
                 >
                   <Text
@@ -2126,62 +2013,55 @@ export default function DashboardScreen({
                   >
                     {tab.label}
                   </Text>
-                  <View
-                    style={[
-                      tw`px-1.5 py-0.2 rounded-full`,
-                      active ? tw`bg-white/25` : tw`bg-strawberryPinkLight`,
-                    ]}
-                  >
-                    <Text
+                  {tab.count > 0 && (
+                    <View
                       style={[
-                        tw`text-[10px] font-black`,
-                        active ? tw`text-white` : tw`text-strawberryPink`,
+                        tw`px-1.5 py-0.5 rounded-full min-w-[18px] items-center`,
+                        active ? tw`bg-white/25` : tw`bg-strawberryPinkLight`,
                       ]}
                     >
-                      {tab.count}
-                    </Text>
-                  </View>
+                      <Text
+                        style={[
+                          tw`text-[10px] font-black`,
+                          active ? tw`text-white` : tw`text-strawberryPink`,
+                        ]}
+                      >
+                        {tab.count}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
+          </View>
 
-          {/* 5. Order List or Empty State */}
+          {/* 3. Order Cards or Warm Empty State */}
           {filteredOrders.length === 0 ? (
-            <View style={tw`bg-white rounded-3xl p-8 items-center justify-center border border-borderSubtle mt-2 shadow-sm`}>
-              <Text style={tw`text-5xl mb-3`}>
-                {orderFilter === 'completed'
-                  ? '🎉'
-                  : orderFilter === 'active'
-                  ? '🛵'
-                  : orderSearchQuery
-                  ? '🔍'
-                  : '🥞'}
-              </Text>
+            <View style={tw`bg-white rounded-3xl p-8 items-center justify-center border border-borderSubtle mt-1 shadow-sm`}>
+              <View style={tw`w-16 h-16 rounded-full bg-butterYellowLight items-center justify-center mb-3 border border-butterYellow/50`}>
+                <Text style={tw`text-3xl`}>
+                  {orderFilter === 'completed' ? '🍨' : orderFilter === 'active' ? '🛵' : '🥞'}
+                </Text>
+              </View>
               <Text style={tw`text-base font-black text-chocolateBrown text-center`}>
-                {orderSearchQuery
-                  ? `${language === 'fr' ? 'Aucune commande correspondant à' : 'No orders matching'} "${orderSearchQuery}"`
-                  : orderFilter === 'active'
-                  ? (language === 'fr' ? 'Aucune commande en cours' : 'No active orders in progress')
+                {orderFilter === 'active'
+                  ? (language === 'fr' ? 'Aucune commande en cours' : 'No active treats in progress')
                   : orderFilter === 'completed'
-                  ? (language === 'fr' ? 'Aucune commande livrée' : 'No completed orders yet')
-                  : t('noOrdersTitle')}
+                    ? (language === 'fr' ? 'Aucune commande livrée' : 'No past orders yet')
+                    : t('noOrdersTitle')}
               </Text>
               <Text style={tw`text-xs text-chocolateBrownMuted text-center mt-1.5 px-4 leading-4`}>
-                {orderSearchQuery
-                  ? (language === 'fr' ? 'Essayez de chercher par numéro de commande, parfum ou quartier.' : 'Try searching by a different order number, ice cream flavor, or destination.')
-                  : t('noOrdersDesc')}
+                {t('noOrdersDesc')}
               </Text>
               <TouchableOpacity
                 style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-6 py-3 rounded-2xl mt-5 shadow-sm`}
                 onPress={() => {
-                  setOrderSearchQuery('');
                   setOrderFilter('all');
                   setActiveTab('menu');
                 }}
                 activeOpacity={0.85}
               >
-                <Ionicons name="sparkles" size={14} color={COLORS.white} />
+                <Ionicons name="ice-cream" size={15} color={COLORS.white} />
                 <Text style={tw`text-xs font-black text-white`}>
                   {t('exploreMenu')}
                 </Text>
@@ -2190,348 +2070,191 @@ export default function DashboardScreen({
           ) : (
             filteredOrders.map((order) => {
               const statusInfo = getOrderStatusInfo(order.status, t);
+              const isActive = !isOrderClosed(order.status);
+              const isPickup = order.orderType === 'pickup';
               const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+
+              const activeStatusMessage =
+                order.status === 'out-for-delivery'
+                  ? (language === 'fr' ? 'Notre livreur est en route avec vos délices !' : 'Our rider is heading your way with your treats!')
+                  : order.status === 'ready'
+                    ? (isPickup
+                        ? (language === 'fr' ? 'Votre commande est prête au comptoir !' : 'Your order is ready for pickup at our counter!')
+                        : (language === 'fr' ? 'Emballé et prêt pour la livraison !' : 'Packed fresh and ready for dispatch!'))
+                    : order.status === 'preparing'
+                      ? (language === 'fr' ? 'Préparation artisanale de vos glaces et crêpes…' : 'Churning your scoops & baking warm pancakes…')
+                      : order.status === 'accepted' || (order.status as string) === 'approved'
+                        ? (language === 'fr' ? 'Commande confirmée par notre boutique !' : 'Confirmed! Our kitchen is up next.')
+                        : (language === 'fr' ? 'Commande reçue, en attente de confirmation.' : 'Order received — confirming with our shop shortly.');
 
               return (
                 <View
                   key={order.id}
-                  style={tw`bg-white rounded-3xl p-4 mb-4 border border-borderSubtle shadow-md relative overflow-hidden`}
+                  style={tw`bg-white rounded-3xl p-4 mb-4 border border-borderSubtle shadow-sm`}
                 >
-                  {/* Top Status Accent Stripe */}
-                  <View
-                    style={[
-                      tw`h-1.5 w-full absolute top-0 left-0 right-0`,
-                      order.status === 'completed' || (order.status as string) === 'received'
-                        ? tw`bg-emerald-500`
-                        : order.status === 'out-for-delivery'
-                        ? tw`bg-purple-500`
-                        : order.status === 'ready'
-                        ? tw`bg-blue-500`
-                        : order.status === 'preparing'
-                        ? tw`bg-orange-500`
-                        : order.status === 'accepted' || (order.status as string) === 'approved'
-                        ? tw`bg-pistachioGreen`
-                        : order.status === 'cancelled' || order.status === 'rejected'
-                        ? tw`bg-red-500`
-                        : tw`bg-amber-400`,
-                    ]}
-                  />
-
-                  {/* Card Header: ID, Date & Eye-Catching Status Badge */}
-                  <View style={tw`flex-row justify-between items-start pt-1 pb-2.5 border-b border-borderSubtle`}>
-                    <View style={tw`flex-row items-center gap-2`}>
-                      <View style={tw`w-8 h-8 rounded-xl bg-strawberryPinkLight items-center justify-center border border-strawberryPink/20`}>
-                        <Text style={tw`text-sm`}>🧾</Text>
-                      </View>
-                      <View>
-                        <Text style={tw`text-sm font-black text-chocolateBrown`}>{order.id}</Text>
-                        <Text style={tw`text-[10px] font-semibold text-chocolateBrownMuted mt-0.2`}>
-                          {formatOrderDate(order.createdAt, language)} • {itemCount} {language === 'fr' ? 'article(s)' : `item${itemCount > 1 ? 's' : ''}`}
+                  {/* Card Header: Order Date, Item Count & Friendly Status Pill */}
+                  <View style={tw`flex-row justify-between items-start pb-3 border-b border-borderSubtle`}>
+                    <View style={tw`flex-1 mr-2`}>
+                      <View style={tw`flex-row items-center gap-2`}>
+                        <Text style={tw`text-sm font-black text-chocolateBrown`}>#{order.id}</Text>
+                        <Text style={tw`text-[11px] font-bold text-chocolateBrownMuted`}>
+                          • {itemCount} {language === 'fr' ? 'article(s)' : `treat${itemCount > 1 ? 's' : ''}`}
                         </Text>
                       </View>
+                      <Text style={tw`text-[11px] font-medium text-chocolateBrownMuted mt-0.5`}>
+                        {formatOrderDate(order.createdAt, language)}
+                      </Text>
                     </View>
 
-                    {/* Status Pill Badge */}
-                    <View
-                      style={[
-                        tw`flex-row items-center gap-1.5 px-3 py-1 rounded-xl border`,
-                        order.status === 'completed' || (order.status as string) === 'received'
-                          ? tw`bg-emerald-50 border-emerald-300`
-                          : order.status === 'out-for-delivery'
-                          ? tw`bg-purple-50 border-purple-300`
-                          : order.status === 'ready'
-                          ? tw`bg-blue-50 border-blue-300`
-                          : order.status === 'preparing'
-                          ? tw`bg-orange-50 border-orange-300`
-                          : order.status === 'accepted' || (order.status as string) === 'approved'
-                          ? tw`bg-green-50 border-green-300`
-                          : order.status === 'cancelled' || order.status === 'rejected'
-                          ? tw`bg-red-50 border-red-300`
-                          : tw`bg-amber-50 border-amber-300`,
-                      ]}
-                    >
+                    <View style={tw`flex-row items-center gap-1.5 px-3 py-1 rounded-full border ${statusInfo.bg} ${statusInfo.border}`}>
                       <Ionicons name={statusInfo.icon} size={13} color={statusInfo.iconColor} />
-                      <Text
-                        style={[
-                          tw`text-[11px] font-black`,
-                          order.status === 'completed' || (order.status as string) === 'received'
-                            ? tw`text-emerald-800`
-                            : order.status === 'out-for-delivery'
-                            ? tw`text-purple-800`
-                            : order.status === 'ready'
-                            ? tw`text-blue-800`
-                            : order.status === 'preparing'
-                            ? tw`text-orange-800`
-                            : order.status === 'accepted' || (order.status as string) === 'approved'
-                            ? tw`text-green-800`
-                            : order.status === 'cancelled' || order.status === 'rejected'
-                            ? tw`text-red-700`
-                            : tw`text-amber-800`,
-                        ]}
-                      >
+                      <Text style={tw`text-[11px] font-black ${statusInfo.text}`}>
                         {statusInfo.label}
                       </Text>
                     </View>
                   </View>
 
-                  {/* Visual 3-Stage Progress Timeline */}
-                  <View style={tw`flex-row items-center justify-between bg-surfaceBright rounded-2xl px-3.5 py-2.5 mt-2.5 mb-2 border border-borderSubtle shadow-xs`}>
-                    {/* Step 1: Placed */}
-                    <View style={tw`flex-row items-center gap-1.5`}>
-                      <View
-                        style={[
-                          tw`w-5 h-5 rounded-full items-center justify-center shadow-xs`,
-                          statusInfo.step >= 1 ? tw`bg-strawberryPink` : tw`bg-borderSubtle`,
-                        ]}
-                      >
-                        <Ionicons name="checkmark" size={11} color={COLORS.white} />
+                  {/* Live Kitchen & Delivery Progress Strip (Active Orders Only) */}
+                  {isActive && (
+                    <View style={tw`bg-vanillaCream rounded-2xl p-3 mt-3 border border-vanillaCreamDark`}>
+                      <View style={tw`flex-row items-center justify-between mb-2`}>
+                        {[
+                          { step: 1, label: t('placedStep') },
+                          { step: 2, label: t('kitchenStep') },
+                          { step: 3, label: isPickup ? (language === 'fr' ? 'Prêt' : 'Ready') : t('deliveredStep') },
+                        ].map((s, idx) => {
+                          const reached = statusInfo.step >= s.step;
+                          return (
+                            <React.Fragment key={s.step}>
+                              <View style={tw`flex-row items-center gap-1.5`}>
+                                <View
+                                  style={[
+                                    tw`w-5 h-5 rounded-full items-center justify-center`,
+                                    reached ? tw`bg-strawberryPink` : tw`bg-vanillaCreamDark`,
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name={reached ? 'checkmark' : 'ellipse-outline'}
+                                    size={11}
+                                    color={reached ? COLORS.white : COLORS.chocolateBrownMuted}
+                                  />
+                                </View>
+                                <Text
+                                  style={[
+                                    tw`text-[10px] font-black`,
+                                    reached ? tw`text-chocolateBrown` : tw`text-chocolateBrownMuted`,
+                                  ]}
+                                >
+                                  {s.label}
+                                </Text>
+                              </View>
+                              {idx < 2 && (
+                                <View
+                                  style={[
+                                    tw`flex-1 h-0.5 mx-2 rounded-full`,
+                                    statusInfo.step > s.step ? tw`bg-strawberryPink` : tw`bg-vanillaCreamDark`,
+                                  ]}
+                                />
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
                       </View>
-                      <Text
-                        style={[
-                          tw`text-[10px] font-black`,
-                          statusInfo.step >= 1 ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
-                        ]}
-                      >
-                        {t('placedStep')}
+                      <Text style={tw`text-[11px] font-semibold text-chocolateBrownLight`}>
+                        {activeStatusMessage}
                       </Text>
                     </View>
+                  )}
 
-                    {/* Connector */}
-                    <View
-                      style={[
-                        tw`flex-1 h-0.5 mx-2`,
-                        statusInfo.step >= 2 ? tw`bg-amber-400` : tw`bg-borderSubtle`,
-                      ]}
-                    />
-
-                    {/* Step 2: Kitchen */}
-                    <View style={tw`flex-row items-center gap-1.5`}>
-                      <View
-                        style={[
-                          tw`w-5 h-5 rounded-full items-center justify-center shadow-xs`,
-                          statusInfo.step >= 2 ? tw`bg-amber-500` : tw`bg-borderSubtle`,
-                        ]}
-                      >
-                        <Ionicons
-                          name={statusInfo.step >= 2 ? 'checkmark' : 'restaurant-outline'}
-                          size={11}
-                          color={COLORS.white}
-                        />
-                      </View>
-                      <Text
-                        style={[
-                          tw`text-[10px] font-black`,
-                          statusInfo.step >= 2 ? tw`text-amber-800` : tw`text-chocolateBrownMuted`,
-                        ]}
-                      >
-                        {t('kitchenStep')}
-                      </Text>
-                    </View>
-
-                    {/* Connector */}
-                    <View
-                      style={[
-                        tw`flex-1 h-0.5 mx-2`,
-                        statusInfo.step >= 3 ? tw`bg-emerald-400` : tw`bg-borderSubtle`,
-                      ]}
-                    />
-
-                    {/* Step 3: Delivered */}
-                    <View style={tw`flex-row items-center gap-1.5`}>
-                      <View
-                        style={[
-                          tw`w-5 h-5 rounded-full items-center justify-center shadow-xs`,
-                          statusInfo.step >= 3 ? tw`bg-emerald-500` : tw`bg-borderSubtle`,
-                        ]}
-                      >
-                        <Ionicons
-                          name={statusInfo.step >= 3 ? 'checkmark-done' : 'bicycle-outline'}
-                          size={11}
-                          color={COLORS.white}
-                        />
-                      </View>
-                      <Text
-                        style={[
-                          tw`text-[10px] font-black`,
-                          statusInfo.step >= 3 ? tw`text-emerald-800` : tw`text-chocolateBrownMuted`,
-                        ]}
-                      >
-                        {t('deliveredStep')}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Items List */}
-                  <View style={tw`py-1.5 gap-1.5`}>
+                  {/* Ordered Treats List */}
+                  <View style={tw`mt-3 gap-2`}>
                     {order.items.map((item, idx) => {
-                      const isPancake = item.category === 'pancake';
-                      const isIceCream = item.category === 'ice-cream';
                       const emoji =
-                        isPancake
+                        item.category === 'pancake'
                           ? '🥞'
-                          : isIceCream
-                          ? '🍦'
-                          : item.category === 'drink'
-                          ? '🥤'
-                          : item.category === 'topping'
-                          ? '🍓'
-                          : item.category === 'special-offer'
-                          ? '⭐'
-                          : '✨';
+                          : item.category === 'ice-cream'
+                            ? '🍦'
+                            : item.category === 'drink'
+                              ? '🥤'
+                              : item.category === 'topping'
+                                ? '🍓'
+                                : item.category === 'special-offer'
+                                  ? '⭐'
+                                  : '✨';
+                      const customSummary = [
+                        item.servingStyle,
+                        item.sizeOption,
+                        item.pancakeStyle,
+                        ...(item.selectedToppings?.map((tp) => `+ ${tp.name}`) || []),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
 
                       return (
                         <View
                           key={idx}
-                          style={tw`bg-surfaceBright px-3 py-2 rounded-2xl border border-borderSubtle`}
+                          style={tw`flex-row items-start justify-between bg-surfaceBright px-3 py-2.5 rounded-2xl border border-borderSubtle`}
                         >
-                          <View style={tw`flex-row items-center`}>
-                            <View style={tw`w-7 h-7 rounded-lg bg-white items-center justify-center border border-borderSubtle mr-2 shadow-xs`}>
+                          <View style={tw`flex-row items-start flex-1 mr-2`}>
+                            <View style={tw`w-7 h-7 rounded-xl bg-white items-center justify-center border border-borderSubtle mr-2.5`}>
                               <Text style={tw`text-sm`}>{emoji}</Text>
                             </View>
-                            <View style={tw`bg-strawberryPinkLight px-1.5 py-0.5 rounded-md mr-1.5`}>
-                              <Text style={tw`text-[10px] font-black text-strawberryPink`}>
-                                {item.quantity}×
-                              </Text>
-                            </View>
                             <View style={tw`flex-1`}>
-                              <Text style={tw`text-xs font-bold text-chocolateBrown`}>{item.name}</Text>
-                              {item.flavor ? (
-                                <Text style={tw`text-[10px] font-bold text-strawberryPink`} numberOfLines={1}>
+                              <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                                {item.quantity}× {item.name}
+                              </Text>
+                              {customSummary ? (
+                                <Text style={tw`text-[10px] font-semibold text-chocolateBrownLight mt-0.5`} numberOfLines={2}>
+                                  {customSummary}
+                                </Text>
+                              ) : item.flavor ? (
+                                <Text style={tw`text-[10px] font-medium text-chocolateBrownMuted mt-0.5`} numberOfLines={1}>
                                   {item.flavor}
                                 </Text>
                               ) : null}
+                              {item.specialNotes ? (
+                                <Text style={tw`text-[10px] font-semibold text-strawberryPink mt-0.5`} numberOfLines={1}>
+                                  📝 {item.specialNotes}
+                                </Text>
+                              ) : null}
                             </View>
-                            <Text style={tw`text-xs font-black text-chocolateBrown`}>
-                              {(item.price * item.quantity).toLocaleString()} XAF
-                            </Text>
                           </View>
-                          {/* Customization tags */}
-                          {(item.servingStyle || item.sizeOption || item.pancakeStyle || (item.selectedToppings && item.selectedToppings.length > 0)) && (
-                            <View style={tw`ml-9 flex-row flex-wrap gap-1 mt-1`}>
-                              {item.servingStyle && (
-                                <View style={tw`bg-strawberryPinkLight border border-strawberryPink/30 px-2 py-0.5 rounded-md`}>
-                                  <Text style={tw`text-[9px] font-bold text-strawberryPink`}>
-                                    {item.servingStyle}
-                                  </Text>
-                                </View>
-                              )}
-                              {item.sizeOption && (
-                                <View style={tw`bg-white px-2 py-0.5 rounded-md border border-borderSubtle`}>
-                                  <Text style={tw`text-[9px] text-chocolateBrownMuted`}>
-                                    {item.sizeOption}
-                                  </Text>
-                                </View>
-                              )}
-                              {item.pancakeStyle && (
-                                <View style={tw`bg-butterYellowLight border border-butterYellow px-2 py-0.5 rounded-md`}>
-                                  <Text style={tw`text-[9px] font-bold text-amber-900`}>
-                                    {item.pancakeStyle}
-                                  </Text>
-                                </View>
-                              )}
-                              {item.selectedToppings && item.selectedToppings.map((topping, ti) => (
-                                <View key={ti} style={tw`bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-md`}>
-                                  <Text style={tw`text-[9px] font-bold text-amber-800`}>
-                                    + {topping.name}
-                                  </Text>
-                                </View>
-                              ))}
-                            </View>
-                          )}
-                          {/* Special notes */}
-                          {item.specialNotes && (
-                            <View style={tw`ml-9 mt-1 bg-red-50 border border-red-200 px-2 py-0.5 rounded-lg`}>
-                              <Text style={tw`text-[10px] font-bold text-red-700`}>
-                                📝 {item.specialNotes}
-                              </Text>
-                            </View>
-                          )}
+                          <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                            {(item.price * item.quantity).toLocaleString()} XAF
+                          </Text>
                         </View>
                       );
                     })}
                   </View>
 
-                  {/* Delivery Address Pill (if destination specified) */}
-                  {order.deliveryAddress ? (
-                    <View style={tw`flex-row items-center justify-between bg-emerald-50/80 px-3 py-2 rounded-2xl mt-1.5 border border-emerald-200`}>
-                      <View style={tw`flex-row items-center gap-2 flex-1 mr-2`}>
-                        <View style={tw`w-6 h-6 rounded-lg bg-emerald-100 items-center justify-center`}>
-                          <Ionicons name="location-sharp" size={13} color="#059669" />
-                        </View>
-                        <Text style={tw`text-[11px] font-bold text-emerald-950 flex-1`} numberOfLines={1}>
-                          {order.deliveryAddress}
-                        </Text>
-                      </View>
-                      {order.distanceKm ? (
-                        <View style={tw`bg-emerald-600 px-2 py-0.5 rounded-lg`}>
-                          <Text style={tw`text-[10px] font-black text-white`}>
-                            {order.distanceKm.toFixed(1)} km
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  ) : null}
+                  {/* Delivery / Store Pickup Destination */}
+                  <View style={tw`flex-row items-center gap-2 mt-3 px-1`}>
+                    <Ionicons
+                      name={isPickup ? 'storefront-outline' : 'location-outline'}
+                      size={14}
+                      color={COLORS.strawberryPink}
+                    />
+                    <Text style={tw`text-[11px] font-semibold text-chocolateBrownLight flex-1`} numberOfLines={1}>
+                      {isPickup
+                        ? (language === 'fr' ? 'Retrait en boutique • Yaoundé Centre-ville' : 'Store Pickup • Yaoundé Centre-ville')
+                        : (order.deliveryAddress || 'Yaoundé Delivery')}
+                    </Text>
+                  </View>
 
-                  {/* Card Footer: Total Paid & Action Buttons */}
-                  <View style={tw`border-t border-borderSubtle pt-2.5 mt-2`}>
-                    <View style={tw`flex-row justify-between items-center mb-2.5`}>
-                      <View style={tw`flex-row items-center gap-2`}>
-                        <View
-                          style={[
-                            tw`px-2.5 py-1 rounded-xl border`,
-                            order.paymentMethod === 'mtn-momo'
-                              ? tw`bg-yellow-400/20 border-yellow-500/40`
-                              : tw`bg-orange-500/20 border-orange-500/40`,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              tw`text-[10px] font-black`,
-                              order.paymentMethod === 'mtn-momo'
-                                ? tw`text-yellow-950`
-                                : tw`text-orange-950`,
-                            ]}
-                          >
-                            {order.paymentMethod === 'mtn-momo' ? '📱 MTN MoMo' : '🟠 Orange Money'}
-                          </Text>
-                        </View>
-                        {order.deliveryFee ? (
-                          <Text style={tw`text-[10px] font-bold text-pistachioGreen`}>
-                            + {formatXAF(order.deliveryFee)} delivery
-                          </Text>
-                        ) : null}
-                      </View>
-
-                      <View style={tw`items-end`}>
-                        <Text style={tw`text-[9px] uppercase font-black text-chocolateBrownMuted`}>
-                          {t('totalPaid')}
-                        </Text>
-                        <Text style={tw`text-base font-black text-chocolateBrown`}>
-                          {order.totalAmount.toLocaleString()} XAF
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Primary Action Button: Track Live Order (Vibrant Pink CTA) */}
-                    <TouchableOpacity
-                      style={tw`w-full flex-row items-center justify-center gap-2 bg-strawberryPink py-3 rounded-2xl shadow-sm mb-2`}
-                      onPress={() => setSelectedOrderForTracking(order)}
-                      activeOpacity={0.85}
-                    >
-                      <Ionicons name="map" size={15} color={COLORS.white} />
-                      <Text
-                        style={tw`text-xs font-black text-white tracking-wide`}
-                        numberOfLines={1}
-                      >
-                        {t('trackLive')}
+                  {/* Footer: Total & Customer Actions (Track / Reorder + Receipt) */}
+                  <View style={tw`flex-row items-center justify-between border-t border-borderSubtle pt-3 mt-3 gap-2`}>
+                    <View>
+                      <Text style={tw`text-[10px] font-bold text-chocolateBrownMuted uppercase`}>
+                        {t('totalPaid')}
                       </Text>
-                    </TouchableOpacity>
+                      <Text style={tw`text-base font-black text-chocolateBrown`}>
+                        {order.totalAmount.toLocaleString()} XAF
+                      </Text>
+                    </View>
 
-                    {/* Secondary Actions: Receipt, Reorder, Delete */}
                     <View style={tw`flex-row items-center gap-2`}>
-                      {/* Download Receipt Button */}
                       <TouchableOpacity
-                        style={tw`flex-1 flex-row items-center justify-center gap-1.5 bg-white py-2.5 rounded-xl border border-borderSubtle shadow-xs`}
+                        style={tw`flex-row items-center gap-1.5 bg-surfaceBright px-3 py-2.5 rounded-xl border border-borderSubtle`}
                         onPress={() => handleDownloadReceipt(order)}
                         disabled={downloadingOrderId === order.id}
                         activeOpacity={0.8}
@@ -2541,39 +2264,36 @@ export default function DashboardScreen({
                         ) : (
                           <>
                             <Ionicons name="document-text-outline" size={14} color={COLORS.chocolateBrown} />
-                            <Text
-                              style={tw`text-xs font-extrabold text-chocolateBrown`}
-                              numberOfLines={1}
-                            >
+                            <Text style={tw`text-xs font-extrabold text-chocolateBrown`}>
                               {t('receiptPdf')}
                             </Text>
                           </>
                         )}
                       </TouchableOpacity>
 
-                      {/* Reorder Button */}
-                      <TouchableOpacity
-                        style={tw`flex-1 flex-row items-center justify-center gap-1.5 bg-strawberryPinkLight py-2.5 rounded-xl border border-strawberryPink/30 shadow-xs`}
-                        onPress={() => handleReorder(order)}
-                        activeOpacity={0.8}
-                      >
-                        <Ionicons name="repeat" size={14} color={COLORS.strawberryPink} />
-                        <Text
-                          style={tw`text-xs font-black text-strawberryPink`}
-                          numberOfLines={1}
+                      {isActive ? (
+                        <TouchableOpacity
+                          style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-4 py-2.5 rounded-xl shadow-xs`}
+                          onPress={() => setSelectedOrderForTracking(order)}
+                          activeOpacity={0.85}
                         >
-                          {t('reorder')}
-                        </Text>
-                      </TouchableOpacity>
-
-                      {/* Delete Button */}
-                      <TouchableOpacity
-                        style={tw`w-10 h-10 rounded-xl bg-rose-50 items-center justify-center border border-rose-200`}
-                        onPress={() => deleteOrder(order.id)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons name="trash-outline" size={15} color="#E11D48" />
-                      </TouchableOpacity>
+                          <Ionicons name="navigate" size={14} color={COLORS.white} />
+                          <Text style={tw`text-xs font-black text-white`}>
+                            {t('trackLive')}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          style={tw`flex-row items-center gap-1.5 bg-strawberryPinkLight px-4 py-2.5 rounded-xl border border-strawberryPink/30`}
+                          onPress={() => handleReorder(order)}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="repeat" size={14} color={COLORS.strawberryPink} />
+                          <Text style={tw`text-xs font-black text-strawberryPink`}>
+                            {t('reorder')}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                 </View>
@@ -3645,70 +3365,70 @@ export default function DashboardScreen({
                     </TouchableOpacity>
                   </View>
 
-                    {/* Summary */}
-                    <View style={tw`bg-surfaceBright rounded-2xl p-3.5 mb-4 gap-1.5 border border-borderSubtle`}>
-                      <View style={tw`flex-row justify-between`}>
-                        <Text style={tw`text-xs text-chocolateBrownMuted`}>Subtotal</Text>
-                        <Text style={tw`text-xs font-bold text-chocolateBrown`}>
-                          {totalCartPrice.toLocaleString()} XAF
+                  {/* Summary */}
+                  <View style={tw`bg-surfaceBright rounded-2xl p-3.5 mb-4 gap-1.5 border border-borderSubtle`}>
+                    <View style={tw`flex-row justify-between`}>
+                      <Text style={tw`text-xs text-chocolateBrownMuted`}>Subtotal</Text>
+                      <Text style={tw`text-xs font-bold text-chocolateBrown`}>
+                        {totalCartPrice.toLocaleString()} XAF
+                      </Text>
+                    </View>
+                    <View style={tw`flex-row justify-between items-center`}>
+                      <View style={tw`flex-row items-center gap-1`}>
+                        <Text style={tw`text-xs text-chocolateBrownMuted`}>
+                          {orderType === 'delivery' ? 'Delivery' : 'Pickup'}
                         </Text>
                       </View>
-                      <View style={tw`flex-row justify-between items-center`}>
-                        <View style={tw`flex-row items-center gap-1`}>
-                          <Text style={tw`text-xs text-chocolateBrownMuted`}>
-                            {orderType === 'delivery' ? 'Delivery' : 'Pickup'}
-                          </Text>
-                        </View>
-                        <Text
-                          style={[
-                            tw`text-xs font-bold`,
-                            cartDeliveryFee === 0 ? tw`text-pistachioGreen` : tw`text-chocolateBrown`,
-                          ]}
-                        >
-                          {cartDeliveryFee === 0 ? 'FREE' : formatXAF(cartDeliveryFee)}
+                      <Text
+                        style={[
+                          tw`text-xs font-bold`,
+                          cartDeliveryFee === 0 ? tw`text-pistachioGreen` : tw`text-chocolateBrown`,
+                        ]}
+                      >
+                        {cartDeliveryFee === 0 ? 'FREE' : formatXAF(cartDeliveryFee)}
+                      </Text>
+                    </View>
+                    <View style={tw`flex-row justify-between border-t border-borderSubtle pt-2 mt-1`}>
+                      <Text style={tw`text-sm font-black text-chocolateBrown`}>Total Amount</Text>
+                      <View style={tw`items-end`}>
+                        <Text style={tw`text-base font-black text-chocolateBrown`}>
+                          {(totalCartPrice + cartDeliveryFee).toLocaleString()} XAF
                         </Text>
-                      </View>
-                      <View style={tw`flex-row justify-between border-t border-borderSubtle pt-2 mt-1`}>
-                        <Text style={tw`text-sm font-black text-chocolateBrown`}>Total Amount</Text>
-                        <View style={tw`items-end`}>
-                          <Text style={tw`text-base font-black text-chocolateBrown`}>
-                            {(totalCartPrice + cartDeliveryFee).toLocaleString()} XAF
+                        {cartDeliveryFee > 0 && (
+                          <Text style={tw`text-[10px] text-chocolateBrownMuted`}>
+                            incl. {formatXAF(cartDeliveryFee)} delivery
                           </Text>
-                          {cartDeliveryFee > 0 && (
-                            <Text style={tw`text-[10px] text-chocolateBrownMuted`}>
-                              incl. {formatXAF(cartDeliveryFee)} delivery
-                            </Text>
-                          )}
-                        </View>
+                        )}
                       </View>
                     </View>
-
-                    {/* Action Button */}
-                    <TouchableOpacity
-                      style={[
-                        tw`w-full bg-strawberryPink py-4 rounded-2xl flex-row items-center justify-center gap-1.5 shadow-md`,
-                        placingOrder && tw`opacity-70`,
-                      ]}
-                      disabled={placingOrder}
-                      onPress={handlePlaceOrder}
-                      activeOpacity={0.85}
-                    >
-                      {placingOrder ? (
-                        <ActivityIndicator size="small" color={COLORS.chocolateBrown} />
-                      ) : (
-                        <>
-                          <Text style={tw`text-sm font-black text-chocolateBrown`}>
-                            Pay {(totalCartPrice + cartDeliveryFee).toLocaleString()} XAF via {paymentMethod === 'mtn-momo' ? 'MTN MoMo' : 'Orange Money'}
-                          </Text>
-                          <Ionicons name="lock-closed" size={16} color={COLORS.chocolateBrown} />
-                        </>
-                      )}
-                    </TouchableOpacity>
-                    <Text style={tw`text-xs text-chocolateBrownMuted text-center mt-2`}>
-                      Upon payment, your order will show 'Pending' until approved by the admin.
-                    </Text>
                   </View>
-                )}
+
+                  {/* Action Button */}
+                  <TouchableOpacity
+                    style={[
+                      tw`w-full bg-strawberryPink py-4 rounded-2xl flex-row items-center justify-center gap-1.5 shadow-md`,
+                      placingOrder && tw`opacity-70`,
+                    ]}
+                    disabled={placingOrder}
+                    onPress={handlePlaceOrder}
+                    activeOpacity={0.85}
+                  >
+                    {placingOrder ? (
+                      <ActivityIndicator size="small" color={COLORS.chocolateBrown} />
+                    ) : (
+                      <>
+                        <Text style={tw`text-sm font-black text-chocolateBrown`}>
+                          Pay {(totalCartPrice + cartDeliveryFee).toLocaleString()} XAF via {paymentMethod === 'mtn-momo' ? 'MTN MoMo' : 'Orange Money'}
+                        </Text>
+                        <Ionicons name="lock-closed" size={16} color={COLORS.chocolateBrown} />
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  <Text style={tw`text-xs text-chocolateBrownMuted text-center mt-2`}>
+                    Upon payment, your order will show 'Pending' until approved by the admin.
+                  </Text>
+                </View>
+              )}
             </ScrollView>
           </View>
         </View>
