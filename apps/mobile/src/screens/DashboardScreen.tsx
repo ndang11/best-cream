@@ -199,6 +199,7 @@ export default function DashboardScreen({
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [selectedProductForDetails, setSelectedProductForDetails] = useState<MenuItem | null>(null);
   const [dailyMenu, setDailyMenu] = useState<DailyMenu | null>(null);
+  const [menuRefreshing, setMenuRefreshing] = useState(false);
   const [businessSettings, setBusinessSettings] = useState<BusinessSettings | null>(null);
   const [specialSlideIndex, setSpecialSlideIndex] = useState(0);
   const [specialBannerWidth, setSpecialBannerWidth] = useState(SCREEN_WIDTH - 40);
@@ -243,13 +244,19 @@ export default function DashboardScreen({
     longitude?: number;
   } | null>(null);
 
-  // Fetch Menu from Server
-  const fetchMenu = async () => {
+  // Fetch Menu from Server (passes local date so published daily menus match customer timezone)
+  const fetchMenu = async (opts?: { silentRefresh?: boolean }) => {
+    const isSilent = Boolean(opts?.silentRefresh);
     try {
-      setLoading(true);
+      if (isSilent) setMenuRefreshing(true);
+      else setLoading(true);
+
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
       // First check for today's published daily menu
       try {
-        const dailyRes = await fetch(`${apiUrl}/api/menu/daily`);
+        const dailyRes = await fetch(`${apiUrl}/api/menu/daily?date=${encodeURIComponent(localDate)}`);
         const dailyJson = await dailyRes.json();
         if (dailyJson.success && dailyJson.data) {
           setDailyMenu(dailyJson.data.menu);
@@ -270,9 +277,12 @@ export default function DashboardScreen({
     } catch {
       // Live data only — keep empty or previously fetched menu
     } finally {
-      setLoading(false);
+      if (isSilent) setMenuRefreshing(false);
+      else setLoading(false);
     }
   };
+  const fetchMenuRef = useRef(fetchMenu);
+  fetchMenuRef.current = fetchMenu;
 
   // Fetch Orders from Server (scoped to logged-in customer)
   const fetchOrders = async () => {
@@ -411,11 +421,16 @@ export default function DashboardScreen({
       if (Array.isArray(updatedMenu)) {
         setMenuItems(updatedMenu);
       }
+      fetchMenuRef.current({ silentRefresh: true });
+    });
+    const unsubDailyMenu = onSocketEvent('daily-menu:updated', () => {
+      fetchMenuRef.current({ silentRefresh: true });
     });
     return () => {
       unsubStatus();
       unsubSettings();
       unsubMenu();
+      unsubDailyMenu();
     };
   }, []);
 
@@ -1765,13 +1780,20 @@ export default function DashboardScreen({
                   <View style={tw`w-8 h-8 rounded-xl bg-strawberryPinkLight items-center justify-center`}>
                     <Text style={tw`text-base`}>🍦</Text>
                   </View>
-                  <View>
-                    <Text style={tw`text-xs font-black text-chocolateBrown`}>Today's Fresh Churned Flavours</Text>
-                    <Text style={tw`text-[10px] text-chocolateBrownMuted font-medium`}>Handcrafted fresh every morning</Text>
+                  <View style={tw`flex-1 pr-2`}>
+                    <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                      {dailyMenu.title || "Today's Fresh Churned Flavours"}
+                    </Text>
+                    <Text style={tw`text-[10px] text-chocolateBrownMuted font-medium`} numberOfLines={2}>
+                      {dailyMenu.notes ? dailyMenu.notes : 'Handcrafted fresh every morning'}
+                    </Text>
                   </View>
                 </View>
-                <View style={tw`bg-strawberryPinkLight px-2.5 py-1 rounded-full`}>
-                  <Text style={tw`text-[10px] font-black text-strawberryPink`}>{dailyMenu.availableFlavors.length} today</Text>
+                <View style={tw`flex-row items-center gap-1.5`}>
+                  {menuRefreshing && <ActivityIndicator size="small" color={COLORS.strawberryPink} />}
+                  <View style={tw`bg-strawberryPinkLight px-2.5 py-1 rounded-full`}>
+                    <Text style={tw`text-[10px] font-black text-strawberryPink`}>{dailyMenu.availableFlavors.length} today</Text>
+                  </View>
                 </View>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -1804,10 +1826,18 @@ export default function DashboardScreen({
                           ? 'Special Offers & Bundles'
                           : 'Special Combo Stacks'}
             </Text>
-            <View style={tw`bg-surfaceBright px-2.5 py-1 rounded-full border border-borderSubtle`}>
-              <Text style={tw`text-xs font-black text-chocolateBrownMuted`}>
-                {filteredProducts.length} items
-              </Text>
+            <View style={tw`flex-row items-center gap-2`}>
+              {menuRefreshing && (
+                <View style={tw`flex-row items-center gap-1.5 bg-strawberryPinkLight px-2.5 py-1 rounded-full`}>
+                  <ActivityIndicator size="small" color={COLORS.strawberryPink} />
+                  <Text style={tw`text-[10px] font-bold text-strawberryPink`}>Updating</Text>
+                </View>
+              )}
+              <View style={tw`bg-surfaceBright px-2.5 py-1 rounded-full border border-borderSubtle`}>
+                <Text style={tw`text-xs font-black text-chocolateBrownMuted`}>
+                  {filteredProducts.length} items
+                </Text>
+              </View>
             </View>
           </View>
 

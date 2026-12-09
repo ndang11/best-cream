@@ -107,6 +107,7 @@ export type SocketEvent =
   | 'order:status_updated' // payload: Order  — an order status changed
   | 'orders:updated'       // payload: Order[] — full order list refresh
   | 'menu:updated'         // payload: MenuItem[] — admin created/edited/deleted menu or offers
+  | 'daily-menu:updated'   // payload: { action, date, isPublished, menu?, menuId? } — admin saved/published/deleted daily menu
   | 'settings:updated';    // payload: BusinessSettings — admin updated settings
 
 /**

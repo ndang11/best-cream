@@ -2005,12 +2005,24 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
   const [notifsModalVisible, setNotifsModalVisible] = useState<boolean>(false);
 
   // ── Daily Menu state ───────────────────────────────────────────────────────
-  const getLocalToday = () => new Date().toISOString().slice(0, 10);
+  const formatLocalDate = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+  const getLocalToday = () => formatLocalDate(new Date());
   const [dailyMenus, setDailyMenus] = useState<DailyMenu[]>([]);
   const [dmSelectedDate, setDmSelectedDate] = useState<string>(getLocalToday());
   const [dmLoading, setDmLoading] = useState(false);
   const [dmSaving, setDmSaving] = useState(false);
+  const [dmPublishing, setDmPublishing] = useState(false);
+  const [dmRefreshing, setDmRefreshing] = useState(false);
   const [dmPreviewVisible, setDmPreviewVisible] = useState(false);
+  const [dmCustomFlavor, setDmCustomFlavor] = useState('');
+  const [dmTitleDraft, setDmTitleDraft] = useState('');
+  const [dmNotesDraft, setDmNotesDraft] = useState('');
+  const [dmProductSearch, setDmProductSearch] = useState('');
 
   const ICE_CREAM_FLAVORS = [
     'Vanilla Bean', 'Dark Chocolate Fudge', 'Strawberry Swirl', 'Mango Sorbet',
@@ -2019,37 +2031,165 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     'Tiramisu', 'Hazelnut Praline', 'Raspberry Ripple',
   ];
 
-  const currentDailyMenu = useMemo(() => dailyMenus.find((m) => m.date === dmSelectedDate) || null, [dailyMenus, dmSelectedDate]);
+  const currentDailyMenu = useMemo(
+    () => dailyMenus.find((m) => m.date === dmSelectedDate) || null,
+    [dailyMenus, dmSelectedDate]
+  );
 
-  const fetchDailyMenus = useCallback(async () => {
-    setDmLoading(true);
+  useEffect(() => {
+    setDmTitleDraft(currentDailyMenu?.title || `Menu for ${dmSelectedDate}`);
+    setDmNotesDraft(currentDailyMenu?.notes || '');
+  }, [currentDailyMenu?.id, currentDailyMenu?.title, currentDailyMenu?.notes, dmSelectedDate]);
+
+  const fetchDailyMenus = useCallback(async (opts?: { silent?: boolean }) => {
+    if (opts?.silent) setDmRefreshing(true);
+    else setDmLoading(true);
     try {
       const res = await fetch(`${apiUrl}/api/admin/daily-menu`, { headers: adminHeaders });
       const json = await res.json();
-      if (json.success) setDailyMenus(json.data);
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        setDailyMenus(json.data);
+      }
     } catch (_) {}
-    setDmLoading(false);
+    if (opts?.silent) setDmRefreshing(false);
+    else setDmLoading(false);
   }, [apiUrl, adminHeaders]);
 
-  const saveDailyMenu = useCallback(async (menu: Partial<DailyMenu> & { date: string }) => {
+  const saveDailyMenu = useCallback(async (
+    menu: Partial<DailyMenu> & { date: string },
+    targetMenuId?: string
+  ): Promise<DailyMenu | null> => {
     setDmSaving(true);
     try {
-      if (currentDailyMenu) {
-        const res = await fetch(`${apiUrl}/api/admin/daily-menu/${currentDailyMenu.id}`, {
-          method: 'PUT', headers: adminHeaders, body: JSON.stringify(menu),
-        });
-        const json = await res.json();
-        if (json.success) setDailyMenus((prev) => prev.map((m) => m.id === json.data.id ? json.data : m));
-      } else {
-        const res = await fetch(`${apiUrl}/api/admin/daily-menu`, {
-          method: 'POST', headers: adminHeaders, body: JSON.stringify(menu),
-        });
-        const json = await res.json();
-        if (json.success) setDailyMenus((prev) => [...prev, json.data]);
+      const idToUpdate = targetMenuId || currentDailyMenu?.id;
+      const res = await fetch(
+        idToUpdate ? `${apiUrl}/api/admin/daily-menu/${idToUpdate}` : `${apiUrl}/api/admin/daily-menu`,
+        {
+          method: idToUpdate ? 'PUT' : 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify(menu),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.data) {
+        Alert.alert('Daily Menu Error', json?.message || 'Could not save daily menu changes.');
+        return null;
       }
-    } catch (e: any) { Alert.alert('Error', e.message); }
-    setDmSaving(false);
+      const saved: DailyMenu = json.data;
+      setDailyMenus((prev) => {
+        const exists = prev.some((m) => m.id === saved.id || m.date === saved.date);
+        return exists
+          ? prev.map((m) => (m.id === saved.id || m.date === saved.date ? saved : m))
+          : [...prev, saved];
+      });
+      return saved;
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Network error saving daily menu.');
+      return null;
+    } finally {
+      setDmSaving(false);
+    }
   }, [apiUrl, adminHeaders, currentDailyMenu]);
+
+  const fetchMenuRef = useRef<() => Promise<void>>(async () => {});
+
+  const publishAndRefreshDailyMenu = useCallback(async (publishState: boolean) => {
+    if (!currentDailyMenu) return;
+    setDmPublishing(true);
+    setDmRefreshing(true);
+    try {
+      const saved = await saveDailyMenu({
+        ...currentDailyMenu,
+        title: dmTitleDraft.trim() || currentDailyMenu.title || `Menu for ${dmSelectedDate}`,
+        notes: dmNotesDraft.trim(),
+        isPublished: publishState,
+      }, currentDailyMenu.id);
+
+      if (saved) {
+        await Promise.all([fetchDailyMenus({ silent: true }), fetchMenuRef.current()]);
+        Alert.alert(
+          publishState ? 'Published & Synced!' : 'Moved to Draft',
+          publishState
+            ? `Menu for ${dmSelectedDate} is now live and refreshed for customers.`
+            : `Menu for ${dmSelectedDate} is saved as a draft.`
+        );
+      }
+    } finally {
+      setDmPublishing(false);
+      setDmRefreshing(false);
+    }
+  }, [currentDailyMenu, dmTitleDraft, dmNotesDraft, dmSelectedDate, saveDailyMenu, fetchDailyMenus]);
+
+  const deleteDailyMenu = useCallback(() => {
+    if (!currentDailyMenu) return;
+    Alert.alert(
+      'Delete Daily Menu',
+      `Remove the daily menu for ${currentDailyMenu.date}? Customers will fall back to the standard menu.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            setDmSaving(true);
+            try {
+              const res = await fetch(`${apiUrl}/api/admin/daily-menu/${currentDailyMenu.id}`, {
+                method: 'DELETE',
+                headers: adminHeaders,
+              });
+              const json = await res.json();
+              if (!res.ok || !json.success) {
+                Alert.alert('Error', json?.message || 'Failed to delete menu.');
+                return;
+              }
+              setDailyMenus((prev) => prev.filter((m) => m.id !== currentDailyMenu.id));
+            } catch (e: any) {
+              Alert.alert('Error', e?.message || 'Network error deleting menu.');
+            } finally {
+              setDmSaving(false);
+            }
+          },
+        },
+      ]
+    );
+  }, [apiUrl, adminHeaders, currentDailyMenu]);
+
+  const handleAddCustomFlavor = useCallback(async () => {
+    if (!currentDailyMenu) return;
+    const cleaned = dmCustomFlavor.trim().replace(/\s+/g, ' ');
+    if (!cleaned) return;
+
+    const alreadyExists = currentDailyMenu.availableFlavors.some(
+      (f) => f.toLowerCase() === cleaned.toLowerCase()
+    );
+    if (alreadyExists) {
+      Alert.alert('Already Added', `"${cleaned}" is already in today's available flavours.`);
+      setDmCustomFlavor('');
+      return;
+    }
+
+    const updated = [...currentDailyMenu.availableFlavors, cleaned];
+    setDmCustomFlavor('');
+    await saveDailyMenu({ ...currentDailyMenu, availableFlavors: updated }, currentDailyMenu.id);
+  }, [currentDailyMenu, dmCustomFlavor, saveDailyMenu]);
+
+  const updateDailyProductOverride = useCallback(async (
+    productId: string,
+    patch: Partial<DailyMenuItemOverride>
+  ) => {
+    if (!currentDailyMenu) return;
+    const existing = currentDailyMenu.items.find((it) => it.menuItemId === productId);
+    const nextItem: DailyMenuItemOverride = {
+      menuItemId: productId,
+      isAvailable: patch.isAvailable !== undefined ? patch.isAvailable : (existing ? existing.isAvailable : true),
+      dailyPrice: 'dailyPrice' in patch ? patch.dailyPrice : existing?.dailyPrice,
+      availableQuantity: 'availableQuantity' in patch ? patch.availableQuantity : existing?.availableQuantity,
+      availableFlavors: 'availableFlavors' in patch ? patch.availableFlavors : existing?.availableFlavors,
+    };
+    const items = currentDailyMenu.items.filter((it) => it.menuItemId !== productId);
+    items.push(nextItem);
+    await saveDailyMenu({ ...currentDailyMenu, items }, currentDailyMenu.id);
+  }, [currentDailyMenu, saveDailyMenu]);
 
   // ── Payments state ─────────────────────────────────────────────────────────
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
@@ -2296,6 +2436,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       setProductsLoading(false);
     }
   }, [apiUrl, adminHeaders]);
+  fetchMenuRef.current = fetchMenu;
 
   // Initial load, live Socket.IO order listeners, and 15s fallback poll
   useEffect(() => {
@@ -2363,10 +2504,19 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
     };
   }, [fetchMenu]);
 
-  // Fetch daily menus when tab opens
+  // Fetch daily menus when tab opens & sync live updates
   useEffect(() => {
-    if (adminTab === 'daily-menu') fetchDailyMenus();
-  }, [adminTab, fetchDailyMenus]);
+    if (adminTab === 'daily-menu') {
+      fetchDailyMenus();
+      if (menuItems.length === 0) fetchMenu();
+    }
+    const unsubDaily = onSocketEvent('daily-menu:updated', () => {
+      if (adminTab === 'daily-menu') {
+        fetchDailyMenus({ silent: true });
+      }
+    });
+    return () => unsubDaily();
+  }, [adminTab, fetchDailyMenus, fetchMenu, menuItems.length]);
 
   // Fetch payments when tab opens
   useEffect(() => {
@@ -4308,37 +4458,78 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       {adminTab === 'daily-menu' && (
         <ScrollView style={tw`flex-1 bg-vanillaCream`} showsVerticalScrollIndicator={false}>
           {/* Header */}
-          <View style={tw`px-5 pt-4 pb-3`}>
-            <Text style={tw`text-xl font-black text-chocolateBrown`}>📅 Daily Menu</Text>
-            <Text style={tw`text-xs text-chocolateBrownMuted mt-0.5`}>Set what's available each day</Text>
+          <View style={tw`px-5 pt-4 pb-3 flex-row items-center justify-between`}>
+            <View style={tw`flex-1 pr-3`}>
+              <Text style={tw`text-xl font-black text-chocolateBrown`}>📅 Daily Menu</Text>
+              <Text style={tw`text-xs text-chocolateBrownMuted mt-0.5`}>
+                Curate daily flavours, special prices & stock limits
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => fetchDailyMenus({ silent: true })}
+              disabled={dmRefreshing || dmLoading}
+              style={tw`flex-row items-center gap-1.5 bg-white px-3.5 py-2 rounded-2xl border border-vanillaCreamDark shadow-xs`}
+            >
+              {dmRefreshing ? (
+                <ActivityIndicator size="small" color={COLORS.strawberryPink} />
+              ) : (
+                <Ionicons name="refresh" size={14} color={COLORS.strawberryPink} />
+              )}
+              <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                {dmRefreshing ? 'Syncing' : 'Refresh'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Date Picker */}
           <View style={tw`px-5 mb-4`}>
-            <Text style={tw`text-xs font-black text-chocolateBrown mb-2`}>SELECT DATE</Text>
+            <View style={tw`flex-row items-center justify-between mb-2`}>
+              <Text style={tw`text-xs font-black text-chocolateBrown tracking-wider`}>SELECT DATE</Text>
+              <View style={tw`flex-row items-center gap-3`}>
+                <View style={tw`flex-row items-center gap-1`}>
+                  <View style={tw`w-2 h-2 rounded-full bg-pistachioGreen`} />
+                  <Text style={tw`text-[10px] font-bold text-chocolateBrownMuted`}>Live</Text>
+                </View>
+                <View style={tw`flex-row items-center gap-1`}>
+                  <View style={tw`w-2 h-2 rounded-full bg-amber-400`} />
+                  <Text style={tw`text-[10px] font-bold text-chocolateBrownMuted`}>Draft</Text>
+                </View>
+              </View>
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={tw`flex-row gap-2`}>
                 {Array.from({ length: 8 }, (_, i) => {
                   const d = new Date();
                   d.setDate(d.getDate() + i);
-                  const dateStr = d.toISOString().slice(0, 10);
+                  const dateStr = formatLocalDate(d);
                   const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
                   const isSelected = dateStr === dmSelectedDate;
-                  const hasMenu = dailyMenus.some((m) => m.date === dateStr);
+                  const menuForDate = dailyMenus.find((m) => m.date === dateStr);
                   return (
                     <TouchableOpacity
                       key={dateStr}
                       onPress={() => setDmSelectedDate(dateStr)}
                       style={[
-                        tw`px-4 py-2.5 rounded-2xl border items-center min-w-[72px]`,
+                        tw`px-4 py-2.5 rounded-2xl border items-center min-w-[76px]`,
                         isSelected
-                          ? tw`bg-strawberryPink border-strawberryPink`
+                          ? tw`bg-strawberryPink border-strawberryPink shadow-sm`
                           : tw`bg-white border-vanillaCreamDark`,
                       ]}
                     >
                       <Text style={[tw`text-xs font-black`, isSelected ? tw`text-white` : tw`text-chocolateBrown`]}>{label}</Text>
-                      <Text style={[tw`text-[10px] mt-0.5`, isSelected ? tw`text-white/80` : tw`text-chocolateBrownMuted`]}>{dateStr.slice(5)}</Text>
-                      {hasMenu && !isSelected && <View style={tw`w-1.5 h-1.5 rounded-full bg-pistachioGreen mt-1`} />}
+                      <Text style={[tw`text-[10px] mt-0.5`, isSelected ? tw`text-white/85` : tw`text-chocolateBrownMuted`]}>{dateStr.slice(5)}</Text>
+                      {menuForDate && (
+                        <View
+                          style={[
+                            tw`w-2 h-2 rounded-full mt-1`,
+                            isSelected
+                              ? tw`bg-white`
+                              : menuForDate.isPublished
+                                ? tw`bg-pistachioGreen`
+                                : tw`bg-amber-400`,
+                          ]}
+                        />
+                      )}
                     </TouchableOpacity>
                   );
                 })}
@@ -4359,164 +4550,440 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
               {/* Create / Status bar */}
               <View style={tw`mx-5 mb-4 p-4 bg-white rounded-3xl border border-vanillaCreamDark shadow-sm`}>
                 <View style={tw`flex-row items-center justify-between mb-3`}>
-                  <View>
-                    <Text style={tw`text-sm font-black text-chocolateBrown`}>
-                      {currentDailyMenu ? (currentDailyMenu.isPublished ? '✅ Published' : '📝 Draft') : '➕ No menu yet'}
-                    </Text>
-                    <Text style={tw`text-xs text-chocolateBrownMuted mt-0.5`}>{dmSelectedDate}</Text>
+                  <View style={tw`flex-1 pr-2`}>
+                    <View style={tw`flex-row items-center gap-2`}>
+                      <View
+                        style={[
+                          tw`px-2.5 py-1 rounded-full`,
+                          currentDailyMenu
+                            ? currentDailyMenu.isPublished
+                              ? tw`bg-emerald-50 border border-emerald-200`
+                              : tw`bg-amber-50 border border-amber-200`
+                            : tw`bg-vanillaCream border border-vanillaCreamDark`,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            tw`text-[11px] font-black`,
+                            currentDailyMenu
+                              ? currentDailyMenu.isPublished
+                                ? tw`text-emerald-700`
+                                : tw`text-amber-700`
+                              : tw`text-chocolateBrownMuted`,
+                          ]}
+                        >
+                          {currentDailyMenu
+                            ? currentDailyMenu.isPublished
+                              ? '● LIVE ON MENU'
+                              : '● DRAFT MENU'
+                            : 'NO MENU SCHEDULED'}
+                        </Text>
+                      </View>
+                      {dmSaving && !dmPublishing && (
+                        <ActivityIndicator size="small" color={COLORS.strawberryPink} />
+                      )}
+                    </View>
+                    <Text style={tw`text-xs text-chocolateBrownMuted mt-1 font-medium`}>{dmSelectedDate}</Text>
                   </View>
                   {currentDailyMenu && (
                     <View style={tw`flex-row items-center gap-2`}>
-                      <Text style={tw`text-xs text-chocolateBrownMuted`}>{currentDailyMenu.isPublished ? 'Published' : 'Draft'}</Text>
+                      <Text style={tw`text-xs font-bold text-chocolateBrownMuted`}>
+                        {currentDailyMenu.isPublished ? 'Published' : 'Draft'}
+                      </Text>
                       <Switch
                         value={currentDailyMenu.isPublished}
-                        onValueChange={(v) => saveDailyMenu({ ...currentDailyMenu, isPublished: v })}
+                        onValueChange={(v) => publishAndRefreshDailyMenu(v)}
+                        disabled={dmPublishing || dmSaving}
                         trackColor={{ false: '#D1C4B0', true: COLORS.pistachioGreen }}
-                        thumbColor={currentDailyMenu.isPublished ? '#fff' : '#fff'}
+                        thumbColor="#fff"
                       />
                     </View>
                   )}
                 </View>
+
                 {!currentDailyMenu && (
-                  <TouchableOpacity
-                    onPress={() => saveDailyMenu({ date: dmSelectedDate, isPublished: false, items: [], availableFlavors: [] })}
-                    style={tw`bg-strawberryPink py-3 rounded-2xl items-center`}
-                    disabled={dmSaving}
-                  >
-                    {dmSaving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={tw`text-white font-black text-sm`}>Create Menu for {dmSelectedDate}</Text>}
-                  </TouchableOpacity>
-                )}
-                {currentDailyMenu && (
-                  <View style={tw`flex-row gap-2`}>
-                    <TouchableOpacity onPress={() => setDmPreviewVisible(true)} style={tw`flex-1 border border-strawberryPink py-2.5 rounded-2xl items-center`}>
-                      <Text style={tw`text-strawberryPink font-black text-xs`}>👁 Preview</Text>
-                    </TouchableOpacity>
+                  <View style={tw`gap-2`}>
                     <TouchableOpacity
-                      onPress={() => {
-                        saveDailyMenu({ ...currentDailyMenu, isPublished: true });
-                        Alert.alert('Published!', `Menu for ${dmSelectedDate} is now live.`);
-                      }}
-                      style={tw`flex-1 bg-pistachioGreen py-2.5 rounded-2xl items-center`}
+                      onPress={() =>
+                        saveDailyMenu({
+                          date: dmSelectedDate,
+                          title: `Menu for ${dmSelectedDate}`,
+                          isPublished: false,
+                          items: [],
+                          availableFlavors: [],
+                          notes: '',
+                        })
+                      }
+                      style={tw`bg-strawberryPink py-3 rounded-2xl items-center flex-row justify-center gap-2`}
                       disabled={dmSaving}
                     >
-                      <Text style={tw`text-white font-black text-xs`}>🚀 Publish</Text>
+                      {dmSaving ? (
+                        <ActivityIndicator size="small" color="#fff" />
+                      ) : (
+                        <>
+                          <Ionicons name="add-circle-outline" size={18} color="#fff" />
+                          <Text style={tw`text-white font-black text-sm`}>Create Menu for {dmSelectedDate}</Text>
+                        </>
+                      )}
                     </TouchableOpacity>
+                    {dailyMenus.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          const latest = [...dailyMenus].sort((a, b) => b.date.localeCompare(a.date))[0];
+                          if (!latest) return;
+                          saveDailyMenu({
+                            date: dmSelectedDate,
+                            title: `Menu for ${dmSelectedDate}`,
+                            isPublished: false,
+                            items: latest.items || [],
+                            availableFlavors: latest.availableFlavors || [],
+                            notes: latest.notes || '',
+                          });
+                        }}
+                        style={tw`bg-vanillaCream border border-vanillaCreamDark py-2.5 rounded-2xl items-center flex-row justify-center gap-1.5`}
+                        disabled={dmSaving}
+                      >
+                        <Ionicons name="copy-outline" size={15} color={COLORS.chocolateBrown} />
+                        <Text style={tw`text-chocolateBrown font-bold text-xs`}>
+                          Copy Flavours & Overrides from { [...dailyMenus].sort((a, b) => b.date.localeCompare(a.date))[0]?.date }
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
+                )}
+
+                {currentDailyMenu && (
+                  <>
+                    {/* Title & Daily Note */}
+                    <View style={tw`gap-2.5 mb-3 pt-2 border-t border-vanillaCreamDark`}>
+                      <View>
+                        <Text style={tw`text-[10px] font-black text-chocolateBrownMuted mb-1`}>MENU TITLE</Text>
+                        <TextInput
+                          value={dmTitleDraft}
+                          onChangeText={setDmTitleDraft}
+                          onEndEditing={() => {
+                            const nextTitle = dmTitleDraft.trim() || `Menu for ${dmSelectedDate}`;
+                            if (nextTitle !== currentDailyMenu.title) {
+                              saveDailyMenu({ ...currentDailyMenu, title: nextTitle }, currentDailyMenu.id);
+                            }
+                          }}
+                          placeholder={`Menu for ${dmSelectedDate}`}
+                          placeholderTextColor="#B59F8E"
+                          style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs font-bold text-chocolateBrown border border-vanillaCreamDark`}
+                        />
+                      </View>
+                      <View>
+                        <Text style={tw`text-[10px] font-black text-chocolateBrownMuted mb-1`}>CUSTOMER HIGHLIGHT / NOTE</Text>
+                        <TextInput
+                          value={dmNotesDraft}
+                          onChangeText={setDmNotesDraft}
+                          onEndEditing={() => {
+                            const nextNotes = dmNotesDraft.trim();
+                            if (nextNotes !== (currentDailyMenu.notes || '')) {
+                              saveDailyMenu({ ...currentDailyMenu, notes: nextNotes }, currentDailyMenu.id);
+                            }
+                          }}
+                          placeholder="e.g. Fresh mango batch churned at 9 AM!"
+                          placeholderTextColor="#B59F8E"
+                          style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs text-chocolateBrown border border-vanillaCreamDark`}
+                        />
+                      </View>
+                    </View>
+
+                    <View style={tw`flex-row gap-2`}>
+                      <TouchableOpacity
+                        onPress={() => setDmPreviewVisible(true)}
+                        style={tw`flex-1 border border-strawberryPink py-2.5 rounded-2xl items-center flex-row justify-center gap-1`}
+                      >
+                        <Ionicons name="eye-outline" size={15} color={COLORS.strawberryPink} />
+                        <Text style={tw`text-strawberryPink font-black text-xs`}>Preview</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => publishAndRefreshDailyMenu(true)}
+                        style={tw`flex-2 bg-pistachioGreen py-2.5 px-4 rounded-2xl items-center flex-row justify-center gap-1.5`}
+                        disabled={dmPublishing || dmSaving}
+                      >
+                        {dmPublishing || dmRefreshing ? (
+                          <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                          <Ionicons name={currentDailyMenu.isPublished ? 'sync' : 'rocket-outline'} size={15} color="#fff" />
+                        )}
+                        <Text style={tw`text-white font-black text-xs`}>
+                          {dmPublishing
+                            ? 'Publishing & Syncing…'
+                            : currentDailyMenu.isPublished
+                              ? 'Republish & Refresh'
+                              : 'Publish Menu'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={deleteDailyMenu}
+                        disabled={dmSaving || dmPublishing}
+                        style={tw`bg-red-50 border border-red-200 px-3 py-2.5 rounded-2xl items-center justify-center`}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
+                  </>
                 )}
               </View>
 
               {/* Ice Cream Flavors */}
               {currentDailyMenu && (
                 <View style={tw`mx-5 mb-4 p-4 bg-white rounded-3xl border border-vanillaCreamDark shadow-sm`}>
-                  <Text style={tw`text-sm font-black text-chocolateBrown mb-1`}>🍦 Available Flavours Today</Text>
-                  <Text style={tw`text-xs text-chocolateBrownMuted mb-3`}>Tap to select which flavours are available</Text>
+                  <View style={tw`flex-row items-center justify-between mb-1`}>
+                    <View style={tw`flex-row items-center gap-2`}>
+                      <View style={tw`w-8 h-8 rounded-xl bg-strawberryPinkLight items-center justify-center`}>
+                        <Text style={tw`text-base`}>🍦</Text>
+                      </View>
+                      <View>
+                        <Text style={tw`text-sm font-black text-chocolateBrown`}>Available Flavours Today</Text>
+                        <Text style={tw`text-[11px] text-chocolateBrownMuted`}>
+                          Type any custom flavour or pick from presets below
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={tw`bg-vanillaCream px-2.5 py-1 rounded-full border border-vanillaCreamDark`}>
+                      <Text style={tw`text-[11px] font-black text-chocolateBrown`}>
+                        {currentDailyMenu.availableFlavors.length} active
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Custom Flavour Input Field */}
+                  <View style={tw`flex-row items-center gap-2 mt-3 mb-3`}>
+                    <View style={tw`flex-1 flex-row items-center bg-vanillaCream rounded-2xl border border-vanillaCreamDark px-3 py-2`}>
+                      <Ionicons name="ice-cream-outline" size={16} color={COLORS.strawberryPink} style={tw`mr-2`} />
+                      <TextInput
+                        value={dmCustomFlavor}
+                        onChangeText={setDmCustomFlavor}
+                        onSubmitEditing={handleAddCustomFlavor}
+                        returnKeyType="done"
+                        placeholder="Add custom flavour (e.g. Matcha Cream)"
+                        placeholderTextColor="#B59F8E"
+                        style={tw`flex-1 text-xs font-bold text-chocolateBrown py-0.5`}
+                      />
+                      {dmCustomFlavor.length > 0 && (
+                        <TouchableOpacity onPress={() => setDmCustomFlavor('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                          <Ionicons name="close-circle" size={16} color="#B59F8E" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <TouchableOpacity
+                      onPress={handleAddCustomFlavor}
+                      disabled={!dmCustomFlavor.trim() || dmSaving}
+                      style={[
+                        tw`px-4 py-2.5 rounded-2xl flex-row items-center gap-1 shadow-xs`,
+                        dmCustomFlavor.trim() ? tw`bg-strawberryPink` : tw`bg-vanillaCreamDark`,
+                      ]}
+                    >
+                      <Ionicons name="add" size={16} color="#fff" />
+                      <Text style={tw`text-white text-xs font-black`}>Add</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Active / Selected Flavours Today (supports removing custom + preset flavours) */}
+                  {currentDailyMenu.availableFlavors.length > 0 && (
+                    <View style={tw`mb-3 p-3 rounded-2xl bg-vanillaCream/60 border border-vanillaCreamDark`}>
+                      <View style={tw`flex-row items-center justify-between mb-2`}>
+                        <Text style={tw`text-[10px] font-black text-chocolateBrown tracking-wider`}>
+                          TODAY'S SELECTED FLAVOURS ({currentDailyMenu.availableFlavors.length})
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => saveDailyMenu({ ...currentDailyMenu, availableFlavors: [] }, currentDailyMenu.id)}
+                          disabled={dmSaving}
+                        >
+                          <Text style={tw`text-[11px] font-bold text-strawberryPink`}>Clear all</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={tw`flex-row flex-wrap gap-2`}>
+                        {currentDailyMenu.availableFlavors.map((flavor) => {
+                          const isCustom = !ICE_CREAM_FLAVORS.some((p) => p.toLowerCase() === flavor.toLowerCase());
+                          return (
+                            <TouchableOpacity
+                              key={flavor}
+                              onPress={() => {
+                                const updated = currentDailyMenu.availableFlavors.filter((f) => f !== flavor);
+                                saveDailyMenu({ ...currentDailyMenu, availableFlavors: updated }, currentDailyMenu.id);
+                              }}
+                              style={[
+                                tw`px-3 py-1.5 rounded-full flex-row items-center gap-1.5 border`,
+                                isCustom
+                                  ? tw`bg-strawberryPink border-strawberryPink`
+                                  : tw`bg-chocolateBrown border-chocolateBrown`,
+                              ]}
+                            >
+                              {isCustom && <Ionicons name="sparkles" size={11} color="#fff" />}
+                              <Text style={tw`text-xs font-bold text-white`}>{flavor}</Text>
+                              <Ionicons name="close" size={13} color="rgba(255,255,255,0.85)" />
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Preset Quick Pick */}
+                  <Text style={tw`text-[10px] font-black text-chocolateBrownMuted tracking-wider mb-2`}>
+                    QUICK PRESET FLAVOURS
+                  </Text>
                   <View style={tw`flex-row flex-wrap gap-2`}>
                     {ICE_CREAM_FLAVORS.map((flavor) => {
-                      const selected = currentDailyMenu.availableFlavors.includes(flavor);
+                      const selected = currentDailyMenu.availableFlavors.some(
+                        (f) => f.toLowerCase() === flavor.toLowerCase()
+                      );
                       return (
                         <TouchableOpacity
                           key={flavor}
                           onPress={() => {
                             const updated = selected
-                              ? currentDailyMenu.availableFlavors.filter((f) => f !== flavor)
+                              ? currentDailyMenu.availableFlavors.filter((f) => f.toLowerCase() !== flavor.toLowerCase())
                               : [...currentDailyMenu.availableFlavors, flavor];
-                            saveDailyMenu({ ...currentDailyMenu, availableFlavors: updated });
+                            saveDailyMenu({ ...currentDailyMenu, availableFlavors: updated }, currentDailyMenu.id);
                           }}
                           style={[
-                            tw`px-3 py-1.5 rounded-full border`,
-                            selected ? tw`bg-chocolateBrown border-chocolateBrown` : tw`bg-white border-vanillaCreamDark`,
+                            tw`px-3 py-1.5 rounded-full border flex-row items-center gap-1`,
+                            selected ? tw`bg-emerald-50 border-pistachioGreen` : tw`bg-white border-vanillaCreamDark`,
                           ]}
                         >
-                          <Text style={[tw`text-xs font-bold`, selected ? tw`text-white` : tw`text-chocolateBrownMuted`]}>{flavor}</Text>
+                          {selected && <Ionicons name="checkmark" size={12} color={COLORS.pistachioGreen} />}
+                          <Text style={[tw`text-xs font-bold`, selected ? tw`text-chocolateBrown` : tw`text-chocolateBrownMuted`]}>
+                            {flavor}
+                          </Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
-                  {currentDailyMenu.availableFlavors.length > 0 && (
-                    <Text style={tw`text-xs text-pistachioGreen font-bold mt-2`}>
-                      ✓ {currentDailyMenu.availableFlavors.length} flavour{currentDailyMenu.availableFlavors.length !== 1 ? 's' : ''} selected
-                    </Text>
-                  )}
                 </View>
               )}
 
               {/* Products availability */}
               {currentDailyMenu && (
                 <View style={tw`mx-5 mb-6`}>
-                  <Text style={tw`text-sm font-black text-chocolateBrown mb-3`}>📋 Products for {dmSelectedDate}</Text>
-                  {menuItems.filter((p) => !p.isArchived).map((product) => {
-                    const override = currentDailyMenu.items.find((it) => it.menuItemId === product.id);
-                    const isAvail = override ? override.isAvailable : true;
-                    const dailyPrice = override?.dailyPrice;
-                    const qty = override?.availableQuantity;
-                    return (
-                      <View key={product.id} style={tw`bg-white rounded-3xl border border-vanillaCreamDark p-4 mb-3 shadow-sm`}>
-                        <View style={tw`flex-row items-center justify-between mb-2`}>
-                          <View style={tw`flex-row items-center gap-2 flex-1`}>
-                            {product.imageUrl ? (
-                              <Image source={{ uri: product.imageUrl }} style={tw`w-10 h-10 rounded-xl`} resizeMode="cover" />
-                            ) : (
-                              <View style={tw`w-10 h-10 rounded-xl bg-vanillaCream items-center justify-center`}>
-                                <Text style={tw`text-lg`}>{categoryEmoji(product.category)}</Text>
+                  <View style={tw`flex-row items-center justify-between mb-2.5`}>
+                    <Text style={tw`text-sm font-black text-chocolateBrown`}>📋 Products for {dmSelectedDate}</Text>
+                    {currentDailyMenu.items.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => saveDailyMenu({ ...currentDailyMenu, items: [] }, currentDailyMenu.id)}
+                        disabled={dmSaving}
+                      >
+                        <Text style={tw`text-xs font-bold text-strawberryPink`}>Reset overrides</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <View style={tw`flex-row items-center bg-white rounded-2xl border border-vanillaCreamDark px-3 py-2 mb-3`}>
+                    <Ionicons name="search" size={15} color="#B59F8E" style={tw`mr-2`} />
+                    <TextInput
+                      value={dmProductSearch}
+                      onChangeText={setDmProductSearch}
+                      placeholder="Filter products for daily overrides…"
+                      placeholderTextColor="#B59F8E"
+                      style={tw`flex-1 text-xs text-chocolateBrown py-0.5`}
+                    />
+                    {dmProductSearch.length > 0 && (
+                      <TouchableOpacity onPress={() => setDmProductSearch('')}>
+                        <Ionicons name="close-circle" size={16} color="#B59F8E" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {menuItems
+                    .filter((p) => !p.isArchived)
+                    .filter((p) => !dmProductSearch.trim() || p.name.toLowerCase().includes(dmProductSearch.trim().toLowerCase()))
+                    .map((product) => {
+                      const override = currentDailyMenu.items.find((it) => it.menuItemId === product.id);
+                      const isAvail = override ? override.isAvailable : true;
+                      const dailyPrice = override?.dailyPrice;
+                      const qty = override?.availableQuantity;
+                      return (
+                        <View key={`${dmSelectedDate}-${product.id}`} style={tw`bg-white rounded-3xl border border-vanillaCreamDark p-4 mb-3 shadow-sm`}>
+                          <View style={tw`flex-row items-center justify-between mb-2`}>
+                            <View style={tw`flex-row items-center gap-2.5 flex-1`}>
+                              {product.imageUrl ? (
+                                <Image source={{ uri: product.imageUrl }} style={tw`w-10 h-10 rounded-xl`} resizeMode="cover" />
+                              ) : (
+                                <View style={tw`w-10 h-10 rounded-xl bg-vanillaCream items-center justify-center`}>
+                                  <Text style={tw`text-lg`}>{categoryEmoji(product.category)}</Text>
+                                </View>
+                              )}
+                              <View style={tw`flex-1`}>
+                                <Text style={tw`text-sm font-black text-chocolateBrown`} numberOfLines={1}>{product.name}</Text>
+                                <View style={tw`flex-row items-center gap-2 mt-0.5`}>
+                                  <Text style={tw`text-xs text-chocolateBrownMuted`}>{product.price.toLocaleString()} XAF</Text>
+                                  {dailyPrice !== undefined && (
+                                    <View style={tw`bg-strawberryPinkLight px-2 py-0.5 rounded-full`}>
+                                      <Text style={tw`text-[10px] font-black text-strawberryPink`}>
+                                        Today: {dailyPrice.toLocaleString()} XAF
+                                      </Text>
+                                    </View>
+                                  )}
+                                  {qty !== undefined && (
+                                    <View style={tw`bg-vanillaCream px-2 py-0.5 rounded-full border border-vanillaCreamDark`}>
+                                      <Text style={tw`text-[10px] font-bold text-chocolateBrown`}>
+                                        {qty} left
+                                      </Text>
+                                    </View>
+                                  )}
+                                </View>
                               </View>
-                            )}
-                            <View style={tw`flex-1`}>
-                              <Text style={tw`text-sm font-black text-chocolateBrown`} numberOfLines={1}>{product.name}</Text>
-                              <Text style={tw`text-xs text-chocolateBrownMuted`}>{product.price.toLocaleString()} XAF</Text>
                             </View>
+                            <Switch
+                              value={isAvail}
+                              onValueChange={(v) => updateDailyProductOverride(product.id, { isAvailable: v })}
+                              trackColor={{ false: '#D1C4B0', true: COLORS.pistachioGreen }}
+                            />
                           </View>
-                          <Switch
-                            value={isAvail}
-                            onValueChange={(v) => {
-                              const items = currentDailyMenu.items.filter((it) => it.menuItemId !== product.id);
-                              items.push({ menuItemId: product.id, isAvailable: v, dailyPrice, availableQuantity: qty });
-                              saveDailyMenu({ ...currentDailyMenu, items });
-                            }}
-                            trackColor={{ false: '#D1C4B0', true: COLORS.pistachioGreen }}
-                          />
+                          {isAvail && (
+                            <View style={tw`flex-row gap-2`}>
+                              <View style={tw`flex-1`}>
+                                <Text style={tw`text-[10px] text-chocolateBrownMuted font-bold mb-1`}>DAILY PRICE (XAF)</Text>
+                                <TextInput
+                                  key={`${dmSelectedDate}-${product.id}-price`}
+                                  style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs text-chocolateBrown border border-vanillaCreamDark`}
+                                  placeholder={`${product.price}`}
+                                  placeholderTextColor="#B59F8E"
+                                  keyboardType="numeric"
+                                  defaultValue={dailyPrice !== undefined ? String(dailyPrice) : ''}
+                                  onEndEditing={(e) => {
+                                    const raw = e.nativeEvent.text.trim();
+                                    const val = raw ? parseFloat(raw) : NaN;
+                                    const safePrice = !isNaN(val) && val >= 0 ? val : undefined;
+                                    if (safePrice !== dailyPrice) {
+                                      updateDailyProductOverride(product.id, { dailyPrice: safePrice });
+                                    }
+                                  }}
+                                />
+                              </View>
+                              <View style={tw`flex-1`}>
+                                <Text style={tw`text-[10px] text-chocolateBrownMuted font-bold mb-1`}>QUANTITY</Text>
+                                <TextInput
+                                  key={`${dmSelectedDate}-${product.id}-qty`}
+                                  style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs text-chocolateBrown border border-vanillaCreamDark`}
+                                  placeholder="Unlimited"
+                                  placeholderTextColor="#B59F8E"
+                                  keyboardType="numeric"
+                                  defaultValue={qty !== undefined ? String(qty) : ''}
+                                  onEndEditing={(e) => {
+                                    const raw = e.nativeEvent.text.trim();
+                                    const val = raw ? parseInt(raw, 10) : NaN;
+                                    const safeQty = !isNaN(val) && val >= 0 ? val : undefined;
+                                    if (safeQty !== qty) {
+                                      updateDailyProductOverride(product.id, { availableQuantity: safeQty });
+                                    }
+                                  }}
+                                />
+                              </View>
+                            </View>
+                          )}
+                          {!isAvail && (
+                            <View style={tw`bg-red-50 rounded-xl px-3 py-1.5 mt-1`}>
+                              <Text style={tw`text-xs text-red-500 font-bold`}>Hidden from customers today</Text>
+                            </View>
+                          )}
                         </View>
-                        {isAvail && (
-                          <View style={tw`flex-row gap-2`}>
-                            <View style={tw`flex-1`}>
-                              <Text style={tw`text-[10px] text-chocolateBrownMuted font-bold mb-1`}>DAILY PRICE (XAF)</Text>
-                              <TextInput
-                                style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs text-chocolateBrown border border-vanillaCreamDark`}
-                                placeholder={`${product.price}`}
-                                keyboardType="numeric"
-                                defaultValue={dailyPrice ? String(dailyPrice) : ''}
-                                onEndEditing={(e) => {
-                                  const val = parseFloat(e.nativeEvent.text);
-                                  const items = currentDailyMenu.items.filter((it) => it.menuItemId !== product.id);
-                                  items.push({ menuItemId: product.id, isAvailable: isAvail, dailyPrice: isNaN(val) ? undefined : val, availableQuantity: qty });
-                                  saveDailyMenu({ ...currentDailyMenu, items });
-                                }}
-                              />
-                            </View>
-                            <View style={tw`flex-1`}>
-                              <Text style={tw`text-[10px] text-chocolateBrownMuted font-bold mb-1`}>QUANTITY</Text>
-                              <TextInput
-                                style={tw`bg-vanillaCream rounded-xl px-3 py-2 text-xs text-chocolateBrown border border-vanillaCreamDark`}
-                                placeholder="Unlimited"
-                                keyboardType="numeric"
-                                defaultValue={qty ? String(qty) : ''}
-                                onEndEditing={(e) => {
-                                  const val = parseInt(e.nativeEvent.text);
-                                  const items = currentDailyMenu.items.filter((it) => it.menuItemId !== product.id);
-                                  items.push({ menuItemId: product.id, isAvailable: isAvail, dailyPrice, availableQuantity: isNaN(val) ? undefined : val });
-                                  saveDailyMenu({ ...currentDailyMenu, items });
-                                }}
-                              />
-                            </View>
-                          </View>
-                        )}
-                        {!isAvail && (
-                          <View style={tw`bg-red-50 rounded-xl px-3 py-1.5 mt-1`}>
-                            <Text style={tw`text-xs text-red-500 font-bold`}>Unavailable today</Text>
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
+                      );
+                    })}
                 </View>
               )}
             </>
@@ -4526,12 +4993,23 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
           <Modal visible={dmPreviewVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setDmPreviewVisible(false)}>
             <View style={tw`flex-1 bg-vanillaCream`}>
               <View style={tw`flex-row items-center justify-between px-5 pt-6 pb-4 border-b border-vanillaCreamDark bg-white`}>
-                <Text style={tw`text-lg font-black text-chocolateBrown`}>👁 Customer Preview</Text>
+                <View>
+                  <Text style={tw`text-lg font-black text-chocolateBrown`}>👁 Customer Preview</Text>
+                  <Text style={tw`text-xs text-chocolateBrownMuted`}>
+                    {currentDailyMenu?.title || `Menu for ${dmSelectedDate}`}
+                  </Text>
+                </View>
                 <TouchableOpacity onPress={() => setDmPreviewVisible(false)}>
                   <Ionicons name="close" size={24} color={COLORS.chocolateBrown} />
                 </TouchableOpacity>
               </View>
               <ScrollView style={tw`flex-1 p-5`}>
+                {currentDailyMenu?.notes ? (
+                  <View style={tw`bg-strawberryPinkLight border border-strawberryPink/30 rounded-2xl p-3 mb-4 flex-row items-center gap-2`}>
+                    <Ionicons name="sparkles" size={16} color={COLORS.strawberryPink} />
+                    <Text style={tw`text-xs font-bold text-chocolateBrown flex-1`}>{currentDailyMenu.notes}</Text>
+                  </View>
+                ) : null}
                 {currentDailyMenu && currentDailyMenu.availableFlavors.length > 0 && (
                   <View style={tw`mb-4`}>
                     <Text style={tw`text-sm font-black text-chocolateBrown mb-2`}>Today's Flavours 🍦</Text>
@@ -4547,23 +5025,34 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                   </View>
                 )}
                 <Text style={tw`text-sm font-black text-chocolateBrown mb-3`}>Available Products</Text>
-                <View style={tw`flex-row flex-wrap gap-3`}>
+                <View style={tw`flex-row flex-wrap justify-between gap-y-3`}>
                   {menuItems.filter((p) => !p.isArchived && p.isActive !== false).map((product) => {
                     const override = currentDailyMenu?.items.find((it) => it.menuItemId === product.id);
                     if (override && !override.isAvailable) return null;
                     const price = override?.dailyPrice ?? product.price;
+                    const qtyLeft = override?.availableQuantity;
                     return (
-                      <View key={product.id} style={tw`bg-white rounded-3xl border border-vanillaCreamDark shadow-sm overflow-hidden`} >
+                      <View key={product.id} style={[tw`bg-white rounded-3xl border border-vanillaCreamDark shadow-sm overflow-hidden`, { width: '48%' }]}>
                         {product.imageUrl ? (
-                          <Image source={{ uri: product.imageUrl }} style={{ width: 160, height: 100 }} resizeMode="cover" />
+                          <Image source={{ uri: product.imageUrl }} style={{ width: '100%', height: 100 }} resizeMode="cover" />
                         ) : (
-                          <View style={[{ width: 160, height: 100 }, tw`bg-vanillaCream items-center justify-center`]}>
+                          <View style={[{ width: '100%', height: 100 }, tw`bg-vanillaCream items-center justify-center`]}>
                             <Text style={tw`text-4xl`}>{categoryEmoji(product.category)}</Text>
                           </View>
                         )}
                         <View style={tw`p-3`}>
                           <Text style={tw`text-xs font-black text-chocolateBrown`} numberOfLines={1}>{product.name}</Text>
-                          <Text style={tw`text-xs text-strawberryPink font-bold mt-0.5`}>{price.toLocaleString()} XAF</Text>
+                          <View style={tw`flex-row items-center gap-1.5 mt-0.5`}>
+                            <Text style={tw`text-xs text-strawberryPink font-bold`}>{price.toLocaleString()} XAF</Text>
+                            {override?.dailyPrice !== undefined && override.dailyPrice < product.price && (
+                              <Text style={tw`text-[10px] text-chocolateBrownMuted line-through`}>{product.price.toLocaleString()}</Text>
+                            )}
+                          </View>
+                          {qtyLeft !== undefined && (
+                            <Text style={tw`text-[10px] font-bold text-pistachioGreen mt-0.5`}>
+                              {qtyLeft === 0 ? 'Sold out today' : `${qtyLeft} available`}
+                            </Text>
+                          )}
                         </View>
                       </View>
                     );

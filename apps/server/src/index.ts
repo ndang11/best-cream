@@ -2049,7 +2049,77 @@ app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
 const dailyMenus: DailyMenu[] = [];
 
 function todayStr(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function isValidIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
+}
+
+function normalizeFlavors(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw.trim().replace(/\s+/g, ' ');
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(cleaned);
+  }
+  return result;
+}
+
+function normalizeMenuItemOverrides(input: unknown): DailyMenuItemOverride[] {
+  if (!Array.isArray(input)) return [];
+  const byId = new Map<string, DailyMenuItemOverride>();
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    const menuItemId = typeof obj.menuItemId === 'string' ? obj.menuItemId.trim() : '';
+    if (!menuItemId) continue;
+
+    const override: DailyMenuItemOverride = {
+      menuItemId,
+      isAvailable: obj.isAvailable !== false,
+    };
+    if (typeof obj.dailyPrice === 'number' && Number.isFinite(obj.dailyPrice) && obj.dailyPrice >= 0) {
+      override.dailyPrice = obj.dailyPrice;
+    }
+    if (typeof obj.availableQuantity === 'number' && Number.isFinite(obj.availableQuantity) && obj.availableQuantity >= 0) {
+      override.availableQuantity = Math.floor(obj.availableQuantity);
+    }
+    const itemFlavors = normalizeFlavors(obj.availableFlavors);
+    if (itemFlavors.length > 0) {
+      override.availableFlavors = itemFlavors;
+    }
+    byId.set(menuItemId, override);
+  }
+  return Array.from(byId.values());
+}
+
+async function upsertDailyMenuToSupabase(menu: DailyMenu): Promise<void> {
+  try {
+    await supabase.from('daily_menus').upsert({
+      id: menu.id,
+      date: menu.date,
+      title: menu.title,
+      is_published: menu.isPublished,
+      items: menu.items,
+      available_flavors: menu.availableFlavors,
+      notes: menu.notes,
+      created_at: menu.createdAt,
+      updated_at: menu.updatedAt,
+    });
+  } catch {
+    // Graceful fallback when Supabase isn't configured
+  }
 }
 
 const syncDailyMenusFromSupabase = async () => {
@@ -2062,8 +2132,8 @@ const syncDailyMenusFromSupabase = async () => {
           date: row.date,
           title: row.title,
           isPublished: Boolean(row.is_published),
-          items: Array.isArray(row.items) ? row.items : [],
-          availableFlavors: Array.isArray(row.available_flavors) ? row.available_flavors : [],
+          items: normalizeMenuItemOverrides(row.items),
+          availableFlavors: normalizeFlavors(row.available_flavors),
           notes: row.notes || '',
           createdAt: row.created_at || new Date().toISOString(),
           updatedAt: row.updated_at || new Date().toISOString(),
@@ -2088,18 +2158,21 @@ app.get('/api/admin/daily-menu', requireSalesOrAdmin, async (_req: Request, res:
 // POST /api/admin/daily-menu — create a new daily menu (or replace existing for same date)
 app.post('/api/admin/daily-menu', requireAdmin, async (req: Request, res: Response) => {
   const { date, title, isPublished, items, availableFlavors, notes } = req.body;
-  if (!date) return res.status(400).json({ success: false, message: 'date is required', timestamp: new Date().toISOString() });
+  if (!isValidIsoDate(date)) {
+    return res.status(400).json({ success: false, message: 'Valid date (YYYY-MM-DD) is required', timestamp: new Date().toISOString() });
+  }
+  const cleanDate = date.trim();
 
-  const existing = dailyMenus.findIndex((m) => m.date === date);
+  const existing = dailyMenus.findIndex((m) => m.date === cleanDate);
   const now = new Date().toISOString();
   const menu: DailyMenu = {
     id: existing >= 0 ? dailyMenus[existing].id : `menu-${Date.now()}`,
-    date,
-    title: title || `Menu for ${date}`,
+    date: cleanDate,
+    title: typeof title === 'string' && title.trim() ? title.trim() : `Menu for ${cleanDate}`,
     isPublished: Boolean(isPublished),
-    items: Array.isArray(items) ? items : [],
-    availableFlavors: Array.isArray(availableFlavors) ? availableFlavors : [],
-    notes: notes || '',
+    items: normalizeMenuItemOverrides(items),
+    availableFlavors: normalizeFlavors(availableFlavors),
+    notes: typeof notes === 'string' ? notes.trim() : '',
     createdAt: existing >= 0 ? dailyMenus[existing].createdAt : now,
     updatedAt: now,
   };
@@ -2110,48 +2183,41 @@ app.post('/api/admin/daily-menu', requireAdmin, async (req: Request, res: Respon
     dailyMenus.push(menu);
   }
 
-  try {
-    await supabase.from('daily_menus').upsert({
-      id: menu.id,
-      date: menu.date,
-      title: menu.title,
-      is_published: menu.isPublished,
-      items: menu.items,
-      available_flavors: menu.availableFlavors,
-      notes: menu.notes,
-      created_at: menu.createdAt,
-      updated_at: menu.updatedAt,
-    });
-  } catch {
-    // Graceful fallback
-  }
+  await upsertDailyMenuToSupabase(menu);
+  io.emit('daily-menu:updated', { action: 'saved', date: menu.date, isPublished: menu.isPublished, menu });
 
   return res.json({ success: true, data: menu, timestamp: now });
 });
 
-// PUT /api/admin/daily-menu/:id — update a menu (publish/unpublish, modify items)
+// PUT /api/admin/daily-menu/:id — update a menu (publish/unpublish, modify items/flavors)
 app.put('/api/admin/daily-menu/:id', requireAdmin, async (req: Request, res: Response) => {
   const idx = dailyMenus.findIndex((m) => m.id === req.params.id);
   if (idx < 0) return res.status(404).json({ success: false, message: 'Menu not found', timestamp: new Date().toISOString() });
 
+  const current = dailyMenus[idx];
+  const body = req.body || {};
+  const nextDate = isValidIsoDate(body.date) ? body.date.trim() : current.date;
   const now = new Date().toISOString();
-  const updated: DailyMenu = { ...dailyMenus[idx], ...req.body, id: dailyMenus[idx].id, createdAt: dailyMenus[idx].createdAt, updatedAt: now };
+
+  const updated: DailyMenu = {
+    ...current,
+    date: nextDate,
+    title: body.title !== undefined
+      ? (typeof body.title === 'string' && body.title.trim() ? body.title.trim() : `Menu for ${nextDate}`)
+      : current.title,
+    isPublished: body.isPublished !== undefined ? Boolean(body.isPublished) : current.isPublished,
+    items: body.items !== undefined ? normalizeMenuItemOverrides(body.items) : current.items,
+    availableFlavors: body.availableFlavors !== undefined ? normalizeFlavors(body.availableFlavors) : current.availableFlavors,
+    notes: body.notes !== undefined ? (typeof body.notes === 'string' ? body.notes.trim() : '') : current.notes,
+    id: current.id,
+    createdAt: current.createdAt,
+    updatedAt: now,
+  };
+
   dailyMenus[idx] = updated;
-  try {
-    await supabase.from('daily_menus').upsert({
-      id: updated.id,
-      date: updated.date,
-      title: updated.title,
-      is_published: updated.isPublished,
-      items: updated.items,
-      available_flavors: updated.availableFlavors,
-      notes: updated.notes,
-      created_at: updated.createdAt,
-      updated_at: updated.updatedAt,
-    });
-  } catch {
-    // Graceful fallback
-  }
+  await upsertDailyMenuToSupabase(updated);
+  io.emit('daily-menu:updated', { action: 'saved', date: updated.date, isPublished: updated.isPublished, menu: updated });
+
   return res.json({ success: true, data: updated, timestamp: now });
 });
 
@@ -2165,11 +2231,12 @@ app.delete('/api/admin/daily-menu/:id', requireAdmin, async (req: Request, res: 
   } catch {
     // Graceful fallback
   }
+  io.emit('daily-menu:updated', { action: 'deleted', date: removed.date, isPublished: false, menuId: removed.id });
   return res.json({ success: true, data: null, timestamp: new Date().toISOString() });
 });
 
 // GET /api/menu/daily — customer-facing: today's published menu with overrides applied
-app.get('/api/menu/daily', async (_req: Request, res: Response) => {
+app.get('/api/menu/daily', async (req: Request, res: Response) => {
   if (menuItems.length === 0) {
     try {
       const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
@@ -2179,8 +2246,8 @@ app.get('/api/menu/daily', async (_req: Request, res: Response) => {
     } catch {}
   }
   await syncDailyMenusFromSupabase();
-  const today = todayStr();
-  const menu = dailyMenus.find((m) => m.date === today && m.isPublished);
+  const requestedDate = isValidIsoDate(req.query.date) ? req.query.date.trim() : todayStr();
+  const menu = dailyMenus.find((m) => m.date === requestedDate && m.isPublished);
   if (!menu) {
     return res.json({ success: true, data: null, timestamp: new Date().toISOString() });
   }
@@ -2191,9 +2258,14 @@ app.get('/api/menu/daily', async (_req: Request, res: Response) => {
     .map((item) => {
       const ovr = overrideMap.get(item.id);
       if (ovr && !ovr.isAvailable) return null; // hidden today
+      const effectivePrice = ovr?.dailyPrice ?? item.price;
+      const hasDailyDiscount = ovr?.dailyPrice !== undefined && ovr.dailyPrice < item.price;
+      const inStockToday = ovr?.availableQuantity === 0 ? false : item.inStock;
       return {
         ...item,
-        price: ovr?.dailyPrice ?? item.price,
+        price: effectivePrice,
+        originalPrice: item.originalPrice ?? (hasDailyDiscount ? item.price : undefined),
+        inStock: inStockToday,
         availableQuantity: ovr?.availableQuantity,
         availableFlavors: ovr?.availableFlavors ?? (item.category === 'ice-cream' ? menu.availableFlavors : undefined),
       };

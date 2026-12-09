@@ -217,7 +217,8 @@ test('Toppings toggle (sales) & Daily Menu publish (admin)', async () => {
   });
   assert.equal(toggleRes.status, 200);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const dmRes = await fetch(`${baseUrl}/api/admin/daily-menu`, {
     method: 'POST',
     headers: {
@@ -227,23 +228,45 @@ test('Toppings toggle (sales) & Daily Menu publish (admin)', async () => {
     body: JSON.stringify({
       date: today,
       title: 'Today Test Menu',
+      notes: 'Fresh churned batch at 9am',
       isPublished: true,
       items: [],
-      availableFlavors: ['Vanilla Bean'],
+      availableFlavors: ['  Vanilla Bean ', 'vanilla bean', 'Matcha Cream', ''],
     }),
   });
   assert.equal(dmRes.status, 200);
   const dmJson: any = await dmRes.json();
+  assert.deepEqual(dmJson.data.availableFlavors, ['Vanilla Bean', 'Matcha Cream']);
 
-  const pubRes: any = await (await fetch(`${baseUrl}/api/menu/daily`)).json();
+  const pubRes: any = await (await fetch(`${baseUrl}/api/menu/daily?date=${today}`)).json();
   assert.equal(pubRes.success, true);
   assert.equal(pubRes.data.menu.title, 'Today Test Menu');
+  assert.deepEqual(pubRes.data.menu.availableFlavors, ['Vanilla Bean', 'Matcha Cream']);
+
+  const putDmRes = await fetch(`${baseUrl}/api/admin/daily-menu/${dmJson.data.id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer bestcream-admin-session-token',
+    },
+    body: JSON.stringify({
+      availableFlavors: ['Matcha Cream', 'Salted Caramel'],
+    }),
+  });
+  assert.equal(putDmRes.status, 200);
+  const putDmJson: any = await putDmRes.json();
+  assert.deepEqual(putDmJson.data.availableFlavors, ['Matcha Cream', 'Salted Caramel']);
 
   // Cleanup daily menu
-  await fetch(`${baseUrl}/api/admin/daily-menu/${dmJson.data.id}`, {
+  const delDmRes = await fetch(`${baseUrl}/api/admin/daily-menu/${dmJson.data.id}`, {
     method: 'DELETE',
     headers: { Authorization: 'Bearer bestcream-admin-session-token' },
   });
+  assert.equal(delDmRes.status, 200);
+
+  const afterDelRes: any = await (await fetch(`${baseUrl}/api/menu/daily?date=${today}`)).json();
+  assert.equal(afterDelRes.success, true);
+  assert.equal(afterDelRes.data, null);
 });
 
 test('GET /api/profile returns formatted or saved user name instead of generic Valued Customer', async () => {
