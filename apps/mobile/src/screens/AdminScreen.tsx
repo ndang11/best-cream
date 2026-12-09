@@ -3923,93 +3923,128 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
             </View>
           </View>
 
-          {/* Category filter chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={tw`px-5 pb-2 gap-2`}
-          >
-            {([
-              { id: 'all', label: t('adminAllCategories'), emoji: '🍽️', count: productCounts.all },
-              { id: 'ice-cream', label: t('adminCategoryIceCream'), emoji: '🍦', count: productCounts['ice-cream'] },
-              { id: 'pancake', label: t('adminCategoryPancake'), emoji: '🥞', count: productCounts.pancake },
-              { id: 'topping', label: 'Toppings', emoji: '🍓', count: productCounts.topping },
-              { id: 'drink', label: 'Drinks', emoji: '🥤', count: productCounts.drink },
-              { id: 'special-offer', label: 'Special Offers', emoji: '⭐', count: productCounts['special-offer'] },
-              { id: 'combo', label: t('adminCategoryCombo'), emoji: '✨', count: productCounts.combo },
-            ] as const).map((cat) => {
-              const active = categoryFilter === cat.id;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[
-                    tw`flex-row items-center gap-1.5 px-3.5 py-2 rounded-full border`,
-                    active
-                      ? tw`bg-strawberryPink border-strawberryPink`
-                      : tw`bg-white border-vanillaCreamDark`,
-                  ]}
-                  onPress={() => setCategoryFilter(cat.id as CategoryFilter)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={tw`text-xs`}>{cat.emoji}</Text>
-                  <Text
+          {/* Filters under Search Bar */}
+          <View style={tw`pb-2.5 border-b border-vanillaCreamDark bg-vanillaCream`}>
+            {/* Category filter chips */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0 }}
+              contentContainerStyle={tw`px-5 pt-1 pb-2.5 gap-2 items-center`}
+            >
+              {([
+                { id: 'all', label: t('adminAllCategories'), emoji: '🍽️', count: productCounts.all },
+                { id: 'ice-cream', label: t('adminCategoryIceCream'), emoji: '🍦', count: productCounts['ice-cream'] },
+                { id: 'pancake', label: t('adminCategoryPancake'), emoji: '🥞', count: productCounts.pancake },
+                { id: 'topping', label: 'Toppings', emoji: '🍓', count: productCounts.topping },
+                { id: 'drink', label: 'Drinks', emoji: '🥤', count: productCounts.drink },
+                { id: 'special-offer', label: 'Special Offers', emoji: '⭐', count: productCounts['special-offer'] },
+                { id: 'combo', label: t('adminCategoryCombo'), emoji: '✨', count: productCounts.combo },
+              ] as const).map((cat) => {
+                const active = categoryFilter === cat.id;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
                     style={[
-                      tw`text-xs font-black`,
-                      active ? tw`text-white` : tw`text-chocolateBrown`,
+                      tw`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xs`,
+                      active
+                        ? tw`bg-strawberryPink border-strawberryPink`
+                        : tw`bg-white border-vanillaCreamDark`,
                     ]}
+                    onPress={() => setCategoryFilter(cat.id as CategoryFilter)}
+                    activeOpacity={0.75}
                   >
-                    {cat.label}
-                  </Text>
-                  <View
-                    style={[
-                      tw`w-4 h-4 rounded-full items-center justify-center`,
-                      active ? tw`bg-white` : tw`bg-vanillaCreamDark`,
-                    ]}
-                  >
+                    <Text style={tw`text-xs`}>{cat.emoji}</Text>
                     <Text
                       style={[
-                        tw`text-[10px] font-black`,
-                        active ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
+                        tw`text-xs font-black`,
+                        active ? tw`text-white` : tw`text-chocolateBrown`,
                       ]}
                     >
-                      {cat.count}
+                      {cat.label}
                     </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <View
+                      style={[
+                        tw`min-w-[20px] h-5 px-1.5 rounded-full items-center justify-center`,
+                        active ? tw`bg-white/95` : tw`bg-vanillaCream`,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          tw`text-[10px] font-black`,
+                          active ? tw`text-strawberryPink` : tw`text-chocolateBrownMuted`,
+                        ]}
+                      >
+                        {cat.count}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
-          {/* Status filter chips: All · Active · Inactive · Archived */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={tw`px-5 pb-3 gap-2`}
-          >
-            {([
-              { id: 'all', label: 'All Status' },
-              { id: 'active', label: 'Active Only' },
-              { id: 'inactive', label: 'Deactivated' },
-              { id: 'archived', label: '📁 Archived' },
-            ] as const).map((st) => {
-              const active = productStatusFilter === st.id;
-              return (
+            {/* Status filter segmented control */}
+            <View style={tw`px-5`}>
+              <View style={tw`flex-row items-center bg-white rounded-2xl p-1 border border-vanillaCreamDark`}>
+                {([
+                  { id: 'all', label: 'All', dot: null },
+                  { id: 'active', label: 'Active', dot: COLORS.pistachioGreen },
+                  { id: 'inactive', label: 'Paused', dot: '#F59E0B' },
+                  { id: 'archived', label: 'Archived', dot: '#9CA3AF' },
+                ] as const).map((st) => {
+                  const active = productStatusFilter === st.id;
+                  return (
+                    <TouchableOpacity
+                      key={st.id}
+                      style={[
+                        tw`flex-1 flex-row items-center justify-center gap-1 py-2 rounded-xl`,
+                        active ? tw`bg-chocolateBrown shadow-xs` : tw`bg-transparent`,
+                      ]}
+                      onPress={() => setProductStatusFilter(st.id)}
+                      activeOpacity={0.75}
+                    >
+                      {st.dot && (
+                        <View
+                          style={[
+                            tw`w-1.5 h-1.5 rounded-full`,
+                            { backgroundColor: active ? '#fff' : st.dot },
+                          ]}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          tw`text-[11px] font-black`,
+                          active ? tw`text-white` : tw`text-chocolateBrownMuted`,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {st.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Active filter results summary */}
+            <View style={tw`px-5 pt-2 flex-row items-center justify-between`}>
+              <Text style={tw`text-[11px] font-bold text-chocolateBrownMuted`}>
+                Showing {filteredProducts.length} of {menuItems.length} product{menuItems.length !== 1 ? 's' : ''}
+              </Text>
+              {(categoryFilter !== 'all' || productStatusFilter !== 'all' || productSearch.trim().length > 0) && (
                 <TouchableOpacity
-                  key={st.id}
-                  style={[
-                    tw`px-3 py-1.5 rounded-full border`,
-                    active ? tw`bg-chocolateBrown border-chocolateBrown` : tw`bg-white border-vanillaCreamDark`,
-                  ]}
-                  onPress={() => setProductStatusFilter(st.id)}
+                  onPress={() => {
+                    setCategoryFilter('all');
+                    setProductStatusFilter('all');
+                    setProductSearch('');
+                  }}
                   activeOpacity={0.7}
                 >
-                  <Text style={[tw`text-[11px] font-bold`, active ? tw`text-white` : tw`text-chocolateBrownMuted`]}>
-                    {st.label}
-                  </Text>
+                  <Text style={tw`text-[11px] font-black text-strawberryPink`}>Clear filters</Text>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+              )}
+            </View>
+          </View>
 
           {/* Product list */}
           {productsLoading && menuItems.length === 0 ? (
