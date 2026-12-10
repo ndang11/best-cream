@@ -1462,7 +1462,7 @@ export default function DashboardScreen({
                       <TouchableOpacity
                         key={quarter}
                         style={[
-                          tw`px-3 py-1.5 rounded-xl border border-borderSubtle bg-white mr-2 shadow-xs`,
+                          tw`px-3 py-1.5 rounded-xl border border-borderSubtle bg-white mr-2 shadow-sm`,
                           isSel && tw`bg-strawberryPink border-strawberryPink shadow-sm`,
                         ]}
                         onPress={() => selectQuarter(quarter)}
@@ -1799,7 +1799,7 @@ export default function DashboardScreen({
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={tw`flex-row gap-2`}>
                   {dailyMenu.availableFlavors.map((flv) => (
-                    <View key={flv} style={tw`bg-surfaceBright px-3 py-1.5 rounded-full border border-borderSubtle shadow-xs flex-row items-center gap-1.5`}>
+                    <View key={flv} style={tw`bg-surfaceBright px-3 py-1.5 rounded-full border border-borderSubtle shadow-sm flex-row items-center gap-1.5`}>
                       <View style={tw`w-2 h-2 rounded-full bg-pistachioGreen`} />
                       <Text style={tw`text-xs font-bold text-chocolateBrown`}>{flv}</Text>
                     </View>
@@ -1874,13 +1874,13 @@ export default function DashboardScreen({
                         resizeMode="cover"
                       />
                       {product.isSpecialOffer && (
-                        <View style={tw`absolute top-2 left-2 bg-butterYellow px-2 py-0.5 rounded-lg shadow-xs`}>
+                        <View style={tw`absolute top-2 left-2 bg-butterYellow px-2 py-0.5 rounded-lg shadow-sm`}>
                           <Text style={tw`text-[9px] font-black text-chocolateBrown uppercase tracking-wider`}>
                             {product.offerTag || 'Special'}
                           </Text>
                         </View>
                       )}
-                      <View style={tw`absolute top-2 right-2 flex-row items-center gap-1 bg-white/95 px-1.5 py-0.5 rounded-full shadow-xs`}>
+                      <View style={tw`absolute top-2 right-2 flex-row items-center gap-1 bg-white/95 px-1.5 py-0.5 rounded-full shadow-sm`}>
                         <Ionicons name="star" size={10} color={COLORS.butterYellow} />
                         <Text style={tw`text-[10px] font-black text-chocolateBrown`}>
                           {product.rating || '4.9'}
@@ -1937,7 +1937,7 @@ export default function DashboardScreen({
                         {qtyInCart > 0 ? (
                           <View style={tw`flex-row items-center bg-surfaceBright rounded-xl border border-borderSubtle p-0.5 gap-1.5`}>
                             <TouchableOpacity
-                              style={tw`w-6 h-6 rounded-lg bg-white items-center justify-center shadow-xs border border-borderSubtle`}
+                              style={tw`w-6 h-6 rounded-lg bg-white items-center justify-center shadow-sm border border-borderSubtle`}
                               onPress={() => removeFromCartSimple(product.id)}
                             >
                               <Feather name="minus" size={11} color={COLORS.chocolateBrown} />
@@ -1946,7 +1946,7 @@ export default function DashboardScreen({
                               {qtyInCart}
                             </Text>
                             <TouchableOpacity
-                              style={tw`w-6 h-6 rounded-lg bg-strawberryPink items-center justify-center shadow-xs`}
+                              style={tw`w-6 h-6 rounded-lg bg-strawberryPink items-center justify-center shadow-sm`}
                               onPress={() => addToCartSimple(product.id)}
                             >
                               <Feather name="plus" size={11} color={COLORS.white} />
@@ -1955,7 +1955,7 @@ export default function DashboardScreen({
                         ) : (
                           <TouchableOpacity
                             style={[
-                              tw`flex-row items-center gap-1 bg-strawberryPink px-2.5 py-1.5 rounded-xl shadow-xs`,
+                              tw`flex-row items-center gap-1 bg-strawberryPink px-2.5 py-1.5 rounded-xl shadow-sm`,
                               !product.inStock && tw`bg-borderSubtle opacity-50`,
                             ]}
                             disabled={!product.inStock}
@@ -2004,7 +2004,7 @@ export default function DashboardScreen({
             </View>
             <TouchableOpacity
               onPress={handleRefreshOrders}
-              style={tw`w-10 h-10 rounded-full bg-white items-center justify-center border border-borderSubtle shadow-xs`}
+              style={tw`w-10 h-10 rounded-full bg-white items-center justify-center border border-borderSubtle shadow-sm`}
               activeOpacity={0.75}
             >
               {refreshingOrders ? (
@@ -2016,7 +2016,7 @@ export default function DashboardScreen({
           </View>
 
           {/* 2. Simple Customer Segmented Filter (All · Active · Past) */}
-          <View style={tw`flex-row bg-white p-1.5 rounded-2xl border border-borderSubtle mb-4 shadow-xs`}>
+          <View style={tw`flex-row bg-white p-1.5 rounded-2xl border border-borderSubtle mb-4 shadow-sm`}>
             {(
               [
                 { id: 'all', label: t('allTab'), count: orderCounts.all },
@@ -2030,7 +2030,7 @@ export default function DashboardScreen({
                   key={tab.id}
                   style={[
                     tw`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 rounded-xl`,
-                    active && tw`bg-strawberryPink shadow-xs`,
+                    active && tw`bg-strawberryPink shadow-sm`,
                   ]}
                   onPress={() => setOrderFilter(tab.id)}
                   activeOpacity={0.8}
@@ -2303,7 +2303,7 @@ export default function DashboardScreen({
 
                       {isActive ? (
                         <TouchableOpacity
-                          style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-4 py-2.5 rounded-xl shadow-xs`}
+                          style={tw`flex-row items-center gap-1.5 bg-strawberryPink px-4 py-2.5 rounded-xl shadow-sm`}
                           onPress={() => setSelectedOrderForTracking(order)}
                           activeOpacity={0.85}
                         >
@@ -2524,7 +2524,7 @@ export default function DashboardScreen({
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        style={tw`flex-row items-center justify-center gap-1.5 bg-white px-3.5 py-2.5 rounded-xl border border-borderSubtle shadow-xs`}
+                        style={tw`flex-row items-center justify-center gap-1.5 bg-white px-3.5 py-2.5 rounded-xl border border-borderSubtle shadow-sm`}
                         onPress={() => setSelectedProductForDetails(deal)}
                         activeOpacity={0.8}
                       >
@@ -2576,7 +2576,7 @@ export default function DashboardScreen({
 
             {/* Badges / Membership Tier */}
             <View style={tw`flex-row items-center gap-2 mt-3`}>
-              <View style={tw`flex-row items-center gap-1.5 bg-butterYellowLight px-3 py-1 rounded-full border border-butterYellow/40 shadow-xs`}>
+              <View style={tw`flex-row items-center gap-1.5 bg-butterYellowLight px-3 py-1 rounded-full border border-butterYellow/40 shadow-sm`}>
                 <Ionicons name="sparkles" size={12} color={COLORS.chocolateBrown} />
                 <Text style={tw`text-xs font-black text-chocolateBrown`}>
                   {t('verifiedSweetTooth')}
@@ -2589,7 +2589,7 @@ export default function DashboardScreen({
 
             {/* Edit / Cancel Profile Button */}
             <TouchableOpacity
-              style={tw`mt-4 flex-row items-center gap-2 bg-vanillaCream px-5 py-2.5 rounded-2xl border border-vanillaCreamDark shadow-xs`}
+              style={tw`mt-4 flex-row items-center gap-2 bg-vanillaCream px-5 py-2.5 rounded-2xl border border-vanillaCreamDark shadow-sm`}
               onPress={() => setIsEditingProfile(!isEditingProfile)}
               activeOpacity={0.8}
             >
@@ -3086,7 +3086,7 @@ export default function DashboardScreen({
                     </View>
                     <View style={tw`flex-row items-center bg-surfaceBright rounded-xl border border-borderSubtle p-1 gap-2`}>
                       <TouchableOpacity
-                        style={tw`w-6 h-6 rounded-lg bg-white items-center justify-center shadow-xs border border-borderSubtle`}
+                        style={tw`w-6 h-6 rounded-lg bg-white items-center justify-center shadow-sm border border-borderSubtle`}
                         onPress={() => removeFromCartByIndex(idx)}
                       >
                         <Feather name="minus" size={12} color={COLORS.chocolateBrown} />
@@ -3095,7 +3095,7 @@ export default function DashboardScreen({
                         {ci.quantity}
                       </Text>
                       <TouchableOpacity
-                        style={tw`w-6 h-6 rounded-lg bg-strawberryPink items-center justify-center shadow-xs`}
+                        style={tw`w-6 h-6 rounded-lg bg-strawberryPink items-center justify-center shadow-sm`}
                         onPress={() =>
                           setCart((prev) =>
                             prev.map((c, i) =>

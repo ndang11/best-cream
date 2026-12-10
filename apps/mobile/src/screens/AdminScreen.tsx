@@ -3947,7 +3947,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                   <TouchableOpacity
                     key={cat.id}
                     style={[
-                      tw`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xs`,
+                      tw`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-sm`,
                       active
                         ? tw`bg-strawberryPink border-strawberryPink`
                         : tw`bg-white border-vanillaCreamDark`,
@@ -3999,7 +3999,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                       key={st.id}
                       style={[
                         tw`flex-1 flex-row items-center justify-center gap-1 py-2 rounded-xl`,
-                        active ? tw`bg-chocolateBrown shadow-xs` : tw`bg-transparent`,
+                        active ? tw`bg-chocolateBrown shadow-sm` : tw`bg-transparent`,
                       ]}
                       onPress={() => setProductStatusFilter(st.id)}
                       activeOpacity={0.75}
@@ -4347,7 +4347,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
             <TouchableOpacity
               onPress={() => fetchDailyMenus({ silent: true })}
               disabled={dmRefreshing || dmLoading}
-              style={tw`flex-row items-center gap-1.5 bg-white px-3.5 py-2 rounded-2xl border border-vanillaCreamDark shadow-xs`}
+              style={tw`flex-row items-center gap-1.5 bg-white px-3.5 py-2 rounded-2xl border border-vanillaCreamDark shadow-sm`}
             >
               {dmRefreshing ? (
                 <ActivityIndicator size="small" color={COLORS.strawberryPink} />
@@ -4579,7 +4579,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => publishAndRefreshDailyMenu(true)}
-                        style={tw`flex-2 bg-pistachioGreen py-2.5 px-4 rounded-2xl items-center flex-row justify-center gap-1.5`}
+                        style={[tw`bg-pistachioGreen py-2.5 px-4 rounded-2xl items-center flex-row justify-center gap-1.5`, { flex: 2 }]}
                         disabled={dmPublishing || dmSaving}
                       >
                         {dmPublishing || dmRefreshing ? (
@@ -4652,7 +4652,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                       onPress={handleAddCustomFlavor}
                       disabled={!dmCustomFlavor.trim() || dmSaving}
                       style={[
-                        tw`px-4 py-2.5 rounded-2xl flex-row items-center gap-1 shadow-xs`,
+                        tw`px-4 py-2.5 rounded-2xl flex-row items-center gap-1 shadow-sm`,
                         dmCustomFlavor.trim() ? tw`bg-strawberryPink` : tw`bg-vanillaCreamDark`,
                       ]}
                     >

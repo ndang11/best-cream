@@ -649,7 +649,7 @@ export default function ProductDetailsScreen({
             />
             {specialNotes.trim().length > 0 && (
               <TouchableOpacity
-                style={tw`mt-2 flex-row items-center justify-center gap-1.5 bg-strawberryPink py-2.5 rounded-xl shadow-xs`}
+                style={tw`mt-2 flex-row items-center justify-center gap-1.5 bg-strawberryPink py-2.5 rounded-xl shadow-sm`}
                 onPress={() => setSpecialNotesConfirmed(true)}
                 activeOpacity={0.8}
               >

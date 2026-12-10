@@ -226,7 +226,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
               <TouchableOpacity
                 onPress={handleDownloadReceipt}
                 disabled={downloading}
-                style={tw`w-9 h-9 rounded-full bg-strawberryPinkLight border border-strawberryPink/30 items-center justify-center shadow-xs`}
+                style={tw`w-9 h-9 rounded-full bg-strawberryPinkLight border border-strawberryPink/30 items-center justify-center shadow-sm`}
                 activeOpacity={0.7}
               >
                 {downloading ? (
@@ -247,7 +247,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
 
           <ScrollView style={tw`px-5 pt-3`} showsVerticalScrollIndicator={false}>
             {/* ── 4-Stage Live Delivery Progress Stepper (Vibrant Eye-Catching Stepper) ── */}
-            <View style={tw`bg-surfaceBright rounded-2xl p-4 mb-4 border border-borderSubtle shadow-xs`}>
+            <View style={tw`bg-surfaceBright rounded-2xl p-4 mb-4 border border-borderSubtle shadow-sm`}>
               <Text style={tw`text-xs font-black text-chocolateBrown uppercase tracking-wider mb-3`}>
                 {t('liveOrderProgress')}
               </Text>
@@ -260,7 +260,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
                     <View style={tw`items-center mr-3`}>
                       <View
                         style={[
-                          tw`w-7 h-7 rounded-full items-center justify-center border shadow-xs`,
+                          tw`w-7 h-7 rounded-full items-center justify-center border shadow-sm`,
                           s.done
                             ? tw`bg-emerald-500 border-emerald-500`
                             : s.active
@@ -407,7 +407,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
                   </View>
 
                   <TouchableOpacity
-                    style={tw`bg-emerald-600 px-3 py-1.5 rounded-xl flex-row items-center gap-1 shadow-xs`}
+                    style={tw`bg-emerald-600 px-3 py-1.5 rounded-xl flex-row items-center gap-1 shadow-sm`}
                     onPress={handleCallShop}
                     activeOpacity={0.8}
                   >
@@ -428,7 +428,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
             </View>
 
             {/* ── Order Items Summary ── */}
-            <View style={tw`bg-white rounded-2xl p-3.5 mb-4 border border-borderSubtle shadow-xs`}>
+            <View style={tw`bg-white rounded-2xl p-3.5 mb-4 border border-borderSubtle shadow-sm`}>
               <Text style={tw`text-xs font-black text-chocolateBrown mb-2.5`}>{t('itemsInOrder')}</Text>
               {order.items.map((item, idx) => (
                 <View key={idx} style={tw`py-2 border-b border-borderSubtle`}>
@@ -556,7 +556,7 @@ export default function OrderTrackingModal({ order: initialOrder, visible, onClo
 
             {/* ── Contact Shop Support Button ── */}
             <TouchableOpacity
-              style={tw`flex-row items-center justify-center gap-2 bg-white border-2 border-strawberryPink/30 py-3 rounded-2xl mb-6 shadow-xs`}
+              style={tw`flex-row items-center justify-center gap-2 bg-white border-2 border-strawberryPink/30 py-3 rounded-2xl mb-6 shadow-sm`}
               onPress={handleCallShop}
               activeOpacity={0.8}
             >

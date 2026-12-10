@@ -481,7 +481,7 @@ export default function SalesScreen({
                     <TouchableOpacity
                       key={filter}
                       style={[
-                        tw`px-3 py-1.5 rounded-xl border border-borderSubtle bg-white mr-2 shadow-xs`,
+                        tw`px-3 py-1.5 rounded-xl border border-borderSubtle bg-white mr-2 shadow-sm`,
                         isSel && tw`bg-chocolateBrown border-chocolateBrown shadow-sm`,
                       ]}
                       onPress={() => setOrderFilter(filter)}
@@ -831,7 +831,7 @@ export default function SalesScreen({
                 {filteredMenu.map((item) => (
                   <View
                     key={item.id}
-                    style={tw`bg-white rounded-2xl p-3 border border-borderSubtle shadow-xs flex-row items-center justify-between`}
+                    style={tw`bg-white rounded-2xl p-3 border border-borderSubtle shadow-sm flex-row items-center justify-between`}
                   >
                     <View style={tw`flex-1 mr-2`}>
                       <Text style={tw`text-xs font-black text-chocolateBrown`}>{item.name}</Text>
@@ -878,7 +878,7 @@ export default function SalesScreen({
                 {menuItems.map((item) => (
                   <View
                     key={item.id}
-                    style={tw`bg-white rounded-2xl p-3.5 border border-borderSubtle shadow-xs flex-row items-center justify-between`}
+                    style={tw`bg-white rounded-2xl p-3.5 border border-borderSubtle shadow-sm flex-row items-center justify-between`}
                   >
                     <View style={tw`flex-1 mr-2`}>
                       <Text style={tw`text-xs font-black text-chocolateBrown`}>{item.name}</Text>

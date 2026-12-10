@@ -53,6 +53,9 @@ const io = new SocketIOServer(server, {
     origin: '*',
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
   },
+  transports: ['polling', 'websocket'],
+  pingTimeout: 60_000,
+  pingInterval: 25_000,
 });
 const PORT = process.env.PORT || 5000;
 

@@ -52,12 +52,17 @@ export function connectSocket(serverUrl: string, token?: string): Socket {
     _socket = null;
   }
 
+  let hasLoggedConnectError = false;
+
   _socket = io(serverUrl, {
-    transports: ['websocket'],      // skip long-polling — faster for React Native
+    // Allow HTTP long-polling handshake before upgrading to WebSocket so
+    // React Native devices behind proxies/tunnels/LAN don't fail on raw WS.
+    transports: ['polling', 'websocket'],
+    upgrade: true,
     reconnection: true,
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 1_000,
-    reconnectionDelayMax: 10_000,
+    reconnectionDelay: 2_000,
+    reconnectionDelayMax: 15_000,
     timeout: 20_000,
     // ── Token-based auth ──────────────────────────────────────────────────────
     // Server reads this in io.use() middleware via socket.handshake.auth.token
@@ -65,6 +70,7 @@ export function connectSocket(serverUrl: string, token?: string): Socket {
   });
 
   _socket.on('connect', () => {
+    hasLoggedConnectError = false;
     console.log(`🔌 Socket connected → ${serverUrl} (id: ${_socket?.id})`);
   });
 
@@ -73,8 +79,14 @@ export function connectSocket(serverUrl: string, token?: string): Socket {
   });
 
   _socket.on('connect_error', (err) => {
-    // "Authentication failed" comes here when the server rejects the token
-    console.warn(`🔌 Socket connect_error: ${err.message}`);
+    if (err.message === 'Authentication failed') {
+      console.warn(`🔌 Socket auth error: ${err.message}`);
+      return;
+    }
+    if (!hasLoggedConnectError) {
+      hasLoggedConnectError = true;
+      console.log(`🔌 Socket reconnecting (${serverUrl}): ${err.message}`);
+    }
   });
 
   return _socket;
