@@ -33,7 +33,7 @@ export default function LanguageSelector({ style }: LanguageSelectorProps) {
         <Text
           style={[
             tw`text-[11px] font-black`,
-            language === 'en' ? tw`text-chocolateBrown` : tw`text-chocolateBrownMuted`,
+            language === 'en' ? tw`text-white` : tw`text-chocolateBrownMuted`,
           ]}
         >
           EN
@@ -55,7 +55,7 @@ export default function LanguageSelector({ style }: LanguageSelectorProps) {
         <Text
           style={[
             tw`text-[11px] font-black`,
-            language === 'fr' ? tw`text-chocolateBrown` : tw`text-chocolateBrownMuted`,
+            language === 'fr' ? tw`text-white` : tw`text-chocolateBrownMuted`,
           ]}
         >
           FR

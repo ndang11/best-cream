@@ -57,7 +57,7 @@ export default function YaoundeMapView({
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body, #map { width: 100%; height: 100%; background: #FFF0F3; }
+    html, body, #map { width: 100%; height: 100%; background: #FCF8F3; }
 
     /* Custom Store Pin & Label */
     .pin-wrapper {
@@ -67,7 +67,7 @@ export default function YaoundeMapView({
       cursor: pointer;
     }
     .store-label {
-      background: #FF6584;
+      background: #D93B62;
       color: #FFFFFF;
       font-size: 11px;
       font-weight: 900;
@@ -75,12 +75,12 @@ export default function YaoundeMapView({
       padding: 3px 8px;
       border-radius: 12px;
       white-space: nowrap;
-      box-shadow: 0 4px 10px rgba(255, 101, 132, 0.45);
+      box-shadow: 0 4px 10px rgba(217, 59, 98, 0.35);
       border: 2px solid #FFFFFF;
       margin-bottom: 2px;
     }
     .store-circle {
-      background: #FF6584;
+      background: #D93B62;
       color: #FFFFFF;
       border: 2.5px solid #FFFFFF;
       border-radius: 50%;
@@ -90,7 +90,7 @@ export default function YaoundeMapView({
       align-items: center;
       justify-content: center;
       font-size: 17px;
-      box-shadow: 0 4px 10px rgba(62, 39, 35, 0.35);
+      box-shadow: 0 4px 10px rgba(43, 27, 23, 0.35);
     }
 
     /* Custom Destination Pin & Label */
@@ -124,8 +124,8 @@ export default function YaoundeMapView({
     /* Landmark Quarter Badges */
     .landmark-badge {
       background: #FFFFFF;
-      color: #3E2723;
-      border: 1.5px solid #FF6584;
+      color: #2B1B17;
+      border: 1.5px solid #D93B62;
       border-radius: 10px;
       padding: 2px 7px;
       font-size: 10px;
@@ -177,7 +177,7 @@ export default function YaoundeMapView({
 
         // Dashed delivery route connecting business to delivery destination
         L.polyline([storeCoords, userCoords], {
-          color: '#FF6584',
+          color: '#D93B62',
           weight: 4,
           dashArray: '8, 8',
           opacity: 0.95
@@ -345,13 +345,13 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: '#FFE2E6',
-    backgroundColor: '#FFF0F3',
+    borderColor: '#E6D9CC',
+    backgroundColor: '#FCF8F3',
     position: 'relative',
   },
   webView: {
     flex: 1,
-    backgroundColor: '#FFF0F3',
+    backgroundColor: '#FCF8F3',
   },
   loadingContainer: {
     position: 'absolute',
@@ -359,14 +359,14 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#FFF0F3',
+    backgroundColor: '#FCF8F3',
     alignItems: 'center',
     justifyContent: 'center',
   },
   loadingText: {
     fontSize: 11,
     fontWeight: 'bold',
-    color: '#9E857E',
+    color: '#8F756C',
     marginTop: 6,
   },
   badge: {
@@ -378,8 +378,8 @@ const styles = StyleSheet.create({
     paddingVertical: 3.5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#FFE2E6',
-    shadowColor: '#FF6584',
+    borderColor: '#E6D9CC',
+    shadowColor: '#D93B62',
     shadowOpacity: 0.1,
     shadowRadius: 3,
     elevation: 2,
@@ -387,13 +387,13 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#3E2723',
+    color: '#2B1B17',
   },
   // Fallback styling
   fallbackContainer: {
     flex: 1,
     padding: 12,
-    backgroundColor: '#FFF0F3',
+    backgroundColor: '#FCF8F3',
     justifyContent: 'space-between',
   },
   fallbackHeader: {
@@ -404,13 +404,13 @@ const styles = StyleSheet.create({
   fallbackTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#3E2723',
+    color: '#2B1B17',
   },
   retryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#FFE2E6',
+    backgroundColor: '#FDECEF',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   retryText: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#FF6584',
+    color: '#D93B62',
   },
   schematicCanvas: {
     gap: 8,
@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FFE2E6',
+    borderColor: '#E6D9CC',
   },
   storeBadgeEmoji: {
     fontSize: 20,
@@ -440,11 +440,11 @@ const styles = StyleSheet.create({
   storeBadgeTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#3E2723',
+    color: '#2B1B17',
   },
   storeBadgeSub: {
     fontSize: 10,
-    color: '#9E857E',
+    color: '#8F756C',
   },
   userBadge: {
     flexDirection: 'row',
@@ -481,11 +481,11 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#FFE2E6',
+    borderColor: '#E6D9CC',
   },
   quarterPillText: {
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#3E2723',
+    color: '#2B1B17',
   },
 });

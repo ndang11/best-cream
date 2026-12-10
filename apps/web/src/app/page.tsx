@@ -408,7 +408,7 @@ export default function HomePage() {
           <div className="flex items-center gap-2.5">
             <Link
               href="/admin"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-vanillaCream"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-hoverSurface"
             >
               <ShieldCheck className="w-4 h-4" />
               Admin Portal
@@ -426,7 +426,7 @@ export default function HomePage() {
                     // ignore
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-vanillaCream"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-hoverSurface"
               >
                 <LogOut className="w-4 h-4" />
                 {userName.split(' ')[0]}
@@ -434,7 +434,7 @@ export default function HomePage() {
             ) : (
               <button
                 onClick={() => setLoginOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-vanillaCream"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-vanillaCreamDark text-xs font-bold text-chocolateBrown hover:bg-hoverSurface"
               >
                 <LogIn className="w-4 h-4" />
                 Sign In
@@ -443,12 +443,12 @@ export default function HomePage() {
 
             <button
               onClick={() => setCartOpen(true)}
-              className="relative inline-flex items-center gap-2 bg-[#111111] text-white px-4 py-2 rounded-xl text-xs font-black hover:opacity-90"
+              className="relative inline-flex items-center gap-2 bg-strawberryPink hover:bg-strawberryPinkDark text-white px-4 py-2 rounded-xl text-xs font-black shadow-sm"
             >
-              <ShoppingBag className="w-4 h-4 text-butterYellow" />
+              <ShoppingBag className="w-4 h-4 text-white" />
               <span>Cart</span>
               {cart.length > 0 && (
-                <span className="bg-butterYellow text-[#111111] px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                <span className="bg-butterYellow text-chocolateBrown px-1.5 py-0.5 rounded-full text-[10px] font-black">
                   {cart.reduce((s, c) => s + c.quantity, 0)}
                 </span>
               )}
@@ -629,7 +629,7 @@ export default function HomePage() {
                             onClick={() => openProduct(item)}
                             className={`px-3.5 py-2 rounded-xl text-xs font-black ${
                               item.inStock
-                                ? 'bg-[#111111] text-white hover:opacity-90'
+                                ? 'bg-chocolateBrown text-white hover:bg-chocolateBrownDark'
                                 : 'bg-gray-200 text-gray-500 cursor-not-allowed'
                             }`}
                           >
@@ -825,7 +825,7 @@ export default function HomePage() {
               </div>
               <button
                 onClick={addToCart}
-                className="flex-1 bg-[#111111] text-white py-3 rounded-xl text-xs font-black hover:opacity-90"
+                className="flex-1 bg-strawberryPink hover:bg-strawberryPinkDark text-white py-3 rounded-xl text-xs font-black shadow-sm"
               >
                 Add to Cart • {formatXAF(unitPrice * qty)}
               </button>
@@ -990,7 +990,7 @@ export default function HomePage() {
                 <button
                   disabled={placingOrder}
                   onClick={handleCheckout}
-                  className="w-full bg-[#111111] text-white py-3.5 rounded-xl text-xs font-black hover:opacity-90"
+                  className="w-full bg-strawberryPink hover:bg-strawberryPinkDark text-white py-3.5 rounded-xl text-xs font-black shadow-sm disabled:opacity-60"
                 >
                   {placingOrder ? 'Placing Order...' : `Place Order • ${formatXAF(grandTotal)}`}
                 </button>

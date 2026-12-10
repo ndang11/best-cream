@@ -306,7 +306,7 @@ export default function SalesScreen({
   }, [menuItems, selectedCategory]);
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-[#FFF0F3]`}>
+    <SafeAreaView style={tw`flex-1 bg-pageBg`}>
       <StatusBar style="dark" />
 
       {/* ── Header ── */}

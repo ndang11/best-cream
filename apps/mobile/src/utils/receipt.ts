@@ -47,43 +47,43 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
       (item) => `
       <tr>
         <td style="padding: 10px 0; border-bottom: 1px dashed #E2D9D2;">
-          <div style="font-weight: 700; color: #3C2218; font-size: 13px;">${item.name}</div>
+          <div style="font-weight: 700; color: #2B1B17; font-size: 13px;">${item.name}</div>
           ${
             item.flavor
-              ? `<div style="font-size: 11px; color: #8A6E63;">${isFr ? 'Parfum' : 'Flavor'}: ${item.flavor}</div>`
+              ? `<div style="font-size: 11px; color: #5C433B;">${isFr ? 'Parfum' : 'Flavor'}: ${item.flavor}</div>`
               : ''
           }
           ${
             item.servingStyle
-              ? `<div style="font-size: 11px; color: #FF6584; font-weight: 600;">${isFr ? 'Service' : 'Serving'}: ${item.servingStyle}</div>`
+              ? `<div style="font-size: 11px; color: #D93B62; font-weight: 600;">${isFr ? 'Service' : 'Serving'}: ${item.servingStyle}</div>`
               : ''
           }
           ${
             item.sizeOption
-              ? `<div style="font-size: 11px; color: #8A6E63;">${isFr ? 'Taille' : 'Size'}: ${item.sizeOption}</div>`
+              ? `<div style="font-size: 11px; color: #5C433B;">${isFr ? 'Taille' : 'Size'}: ${item.sizeOption}</div>`
               : ''
           }
           ${
             item.pancakeStyle
-              ? `<div style="font-size: 11px; color: #8A6E63;">${isFr ? 'Style' : 'Style'}: ${item.pancakeStyle}</div>`
+              ? `<div style="font-size: 11px; color: #5C433B;">${isFr ? 'Style' : 'Style'}: ${item.pancakeStyle}</div>`
               : ''
           }
           ${
             item.selectedToppings && item.selectedToppings.length > 0
-              ? `<div style="font-size: 11px; color: #8A6E63;">${isFr ? 'Garnitures' : 'Toppings'}: ${item.selectedToppings.map((t) => t.name).join(', ')}</div>`
+              ? `<div style="font-size: 11px; color: #5C433B;">${isFr ? 'Garnitures' : 'Toppings'}: ${item.selectedToppings.map((t) => t.name).join(', ')}</div>`
               : ''
           }
           ${
             item.specialNotes
-              ? `<div style="font-size: 11px; color: #FF6584; font-weight: 700; margin-top: 4px; padding: 6px 8px; background: #FFF2F4; border-radius: 6px;">📝 ${isFr ? 'Note' : 'Note'}: ${item.specialNotes}</div>`
+              ? `<div style="font-size: 11px; color: #B8284B; font-weight: 700; margin-top: 4px; padding: 6px 8px; background: #FDECEF; border-radius: 6px;">📝 ${isFr ? 'Note' : 'Note'}: ${item.specialNotes}</div>`
               : ''
           }
-          <div style="font-size: 11px; color: #8A6E63;">${isFr ? 'Prix unitaire' : 'Unit'}: ${item.price.toLocaleString()} XAF</div>
+          <div style="font-size: 11px; color: #8F756C;">${isFr ? 'Prix unitaire' : 'Unit'}: ${item.price.toLocaleString()} XAF</div>
         </td>
-        <td style="padding: 10px 0; text-align: center; border-bottom: 1px dashed #E2D9D2; font-weight: 700; color: #FF6584; font-size: 13px;">
+        <td style="padding: 10px 0; text-align: center; border-bottom: 1px dashed #E6D9CC; font-weight: 700; color: #D93B62; font-size: 13px;">
           ${item.quantity}×
         </td>
-        <td style="padding: 10px 0; text-align: right; border-bottom: 1px dashed #E2D9D2; font-weight: 800; color: #3C2218; font-size: 13px;">
+        <td style="padding: 10px 0; text-align: right; border-bottom: 1px dashed #E6D9CC; font-weight: 800; color: #2B1B17; font-size: 13px;">
           ${(item.price * item.quantity).toLocaleString()} XAF
         </td>
       </tr>
@@ -105,8 +105,8 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
           }
           body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #FAF6F0;
-            color: #3C2218;
+            background-color: #FCF8F3;
+            color: #2B1B17;
             margin: 0;
             padding: 24px;
             box-sizing: border-box;
@@ -117,19 +117,19 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
             background: #FFFFFF;
             border-radius: 20px;
             padding: 30px 26px;
-            border: 1px solid #E8DFD8;
-            box-shadow: 0 4px 20px rgba(60, 34, 24, 0.06);
+            border: 1px solid #E6D9CC;
+            box-shadow: 0 4px 20px rgba(43, 27, 23, 0.06);
           }
           .header {
             text-align: center;
-            border-bottom: 2px solid #FAF6F0;
+            border-bottom: 2px solid #F6EFE6;
             padding-bottom: 20px;
             margin-bottom: 20px;
           }
           .logo-badge {
             display: inline-block;
-            background: #FFE4E9;
-            color: #FF6584;
+            background: #FDECEF;
+            color: #D93B62;
             font-size: 28px;
             line-height: 48px;
             width: 48px;
@@ -140,7 +140,7 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
           .shop-title {
             font-size: 22px;
             font-weight: 900;
-            color: #3C2218;
+            color: #2B1B17;
             letter-spacing: 0.5px;
             margin: 0;
           }
@@ -217,21 +217,21 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
             justify-content: space-between;
             font-size: 16px;
             font-weight: 900;
-            color: #3C2218;
-            border-top: 2px dashed #E2D9D2;
+            color: #2B1B17;
+            border-top: 2px dashed #E6D9CC;
             padding-top: 10px;
             margin-top: 6px;
           }
           .paid-badge {
             text-align: center;
             padding: 12px;
-            background: #FFF2F4;
-            border: 1px dashed #FF6584;
+            background: #FDECEF;
+            border: 1px dashed #D93B62;
             border-radius: 12px;
             margin-bottom: 20px;
           }
           .paid-text {
-            color: #FF6584;
+            color: #B8284B;
             font-weight: 800;
             font-size: 12px;
             letter-spacing: 0.5px;
@@ -239,7 +239,7 @@ export function generateReceiptHtml(order: Order, lang: 'en' | 'fr' = 'en'): str
           .footer {
             text-align: center;
             font-size: 11px;
-            color: #8A6E63;
+            color: #8F756C;
             line-height: 1.5;
           }
           .barcode {

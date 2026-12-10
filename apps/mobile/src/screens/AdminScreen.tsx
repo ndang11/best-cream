@@ -1292,11 +1292,11 @@ function ProductEditModal({ visible, item, defaultOfferMode = false, onClose, on
               activeOpacity={0.85}
             >
               {saving ? (
-                <ActivityIndicator size="small" color={COLORS.chocolateBrown} />
+                <ActivityIndicator size="small" color={COLORS.white} />
               ) : (
                 <>
-                  <Ionicons name="save-outline" size={16} color={COLORS.chocolateBrown} />
-                  <Text style={tw`text-sm font-black text-chocolateBrown`}>
+                  <Ionicons name="save-outline" size={16} color={COLORS.white} />
+                  <Text style={tw`text-sm font-black text-white`}>
                     {t('adminSaveChanges')}
                   </Text>
                 </>
@@ -3330,7 +3330,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                     <Text
                       style={[
                         tw`text-xs font-black`,
-                        active ? tw`text-chocolateBrown` : tw`text-chocolateBrownMuted`,
+                        active ? tw`text-white` : tw`text-chocolateBrownMuted`,
                       ]}
                     >
                       {label}
@@ -3896,8 +3896,8 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                 onPress={openCreateModal}
                 activeOpacity={0.85}
               >
-                <Ionicons name="add" size={16} color={COLORS.chocolateBrown} />
-                <Text style={tw`text-xs font-black text-chocolateBrown`}>
+                <Ionicons name="add" size={16} color={COLORS.white} />
+                <Text style={tw`text-xs font-black text-white`}>
                   {t('adminAddProduct')}
                 </Text>
               </TouchableOpacity>
@@ -4292,7 +4292,7 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
                         activeOpacity={0.7}
                       >
                         <View style={[tw`w-9 h-9 rounded-xl items-center justify-center border`, tw`${ns.bg} ${ns.border}`]}>
-                          <Ionicons name={ns.icon as any} size={17} color="#4A2810" />
+                          <Ionicons name={ns.icon as any} size={17} color={COLORS.chocolateBrown} />
                         </View>
                         <View style={tw`flex-1`}>
                           <View style={tw`flex-row items-center justify-between mb-0.5`}>

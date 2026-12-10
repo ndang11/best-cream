@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { tw } from '../theme/tailwind';
+import { COLORS } from '../theme/colors';
 
 const { width } = Dimensions.get('window');
 const LOADING_DURATION_MS = 8000;
@@ -128,7 +129,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const heroSize = Math.min(width * 0.72, 280);
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-[#FFF9EF]`}>
+    <SafeAreaView style={tw`flex-1 bg-pageBg`}>
       <StatusBar style="dark" />
 
       <View style={tw`flex-1 justify-between items-center px-7 py-8 relative overflow-hidden`}>
@@ -139,7 +140,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
             width: width * 1.15,
             height: width * 1.15,
             borderRadius: (width * 1.15) / 2,
-            backgroundColor: '#FFF1D6',
+            backgroundColor: COLORS.butterYellowLight,
             top: -width * 0.35,
             right: -width * 0.25,
             opacity: 0.75,
@@ -151,7 +152,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
             width: width * 0.95,
             height: width * 0.95,
             borderRadius: (width * 0.95) / 2,
-            backgroundColor: '#FFEBF0',
+            backgroundColor: COLORS.strawberryPinkLight,
             bottom: -width * 0.28,
             left: -width * 0.28,
             opacity: 0.7,
@@ -163,7 +164,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
             width: width * 0.85,
             height: width * 0.85,
             borderRadius: (width * 0.85) / 2,
-            backgroundColor: '#FFFDF7',
+            backgroundColor: COLORS.surfaceBright,
             top: '22%',
             opacity: 0.85,
           }}
@@ -184,24 +185,24 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
             ]}
           >
             <Text style={tw`text-[38px] font-black tracking-tight text-center leading-[44px]`}>
-              <Text style={tw`text-[#111111]`}>Best </Text>
-              <Text style={[tw`text-[#F5B700]`, yellowShadowStyle]}>
+              <Text style={tw`text-chocolateBrown`}>Best </Text>
+              <Text style={[tw`text-butterYellow`, yellowShadowStyle]}>
                 Cream
               </Text>
             </Text>
             <Text style={tw`text-[36px] font-black tracking-tight text-center leading-[42px] mt-0.5`}>
-              <Text style={tw`text-[#111111]`}>And </Text>
-              <Text style={[tw`text-[#F5B700]`, yellowShadowStyle]}>
+              <Text style={tw`text-chocolateBrown`}>And </Text>
+              <Text style={[tw`text-butterYellow`, yellowShadowStyle]}>
                 Pancakes
               </Text>
             </Text>
 
-            <View style={tw`flex-row items-center gap-2 mt-3.5 bg-white/85 px-4 py-1.5 rounded-full border border-[#F3E5D4] shadow-sm`}>
-              <View style={tw`w-2 h-2 rounded-full bg-[#111111]`} />
-              <Text style={tw`text-[11px] font-extrabold uppercase tracking-widest text-[#3E2723]`}>
+            <View style={tw`flex-row items-center gap-2 mt-3.5 bg-white/90 px-4 py-1.5 rounded-full border border-borderSubtle shadow-sm`}>
+              <View style={tw`w-2 h-2 rounded-full bg-chocolateBrown`} />
+              <Text style={tw`text-[11px] font-extrabold uppercase tracking-widest text-chocolateBrown`}>
                 Artisanal Gelato & Fluffy Stacks
               </Text>
-              <View style={tw`w-2 h-2 rounded-full bg-[#F5B700]`} />
+              <View style={tw`w-2 h-2 rounded-full bg-butterYellow`} />
             </View>
           </Animated.View>
 
@@ -229,12 +230,12 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
             { opacity: bottomFadeAnim },
           ]}
         >
-          <View style={tw`w-full h-2 rounded-full bg-white border border-[#EFE3D5] overflow-hidden shadow-sm`}>
+          <View style={tw`w-full h-2 rounded-full bg-white border border-borderSubtle overflow-hidden shadow-sm`}>
             <Animated.View
-              style={[tw`h-full bg-[#F5B700] rounded-full`, { width: progressWidth }]}
+              style={[tw`h-full bg-butterYellow rounded-full`, { width: progressWidth }]}
             />
           </View>
-          <Text style={tw`text-[11px] font-bold tracking-wider uppercase text-[#6D4C41] mt-2.5`}>
+          <Text style={tw`text-[11px] font-bold tracking-wider uppercase text-chocolateBrownLight mt-2.5`}>
             Preparing your treats...
           </Text>
         </Animated.View>

@@ -167,7 +167,7 @@ export default function LoginScreen({
   };
 
   return (
-    <SafeAreaView style={tw`flex-1 bg-[#FFF9EF]`}>
+    <SafeAreaView style={tw`flex-1 bg-pageBg`}>
       <StatusBar style="dark" />
 
       {/* Warm Layered Ambient Background (matching SplashScreen) */}
@@ -177,7 +177,7 @@ export default function LoginScreen({
           width: width * 1.1,
           height: width * 1.1,
           borderRadius: (width * 1.1) / 2,
-          backgroundColor: '#FFF1D6',
+          backgroundColor: COLORS.butterYellowLight,
           top: -width * 0.4,
           right: -width * 0.3,
           opacity: 0.75,
@@ -189,7 +189,7 @@ export default function LoginScreen({
           width: width * 0.9,
           height: width * 0.9,
           borderRadius: (width * 0.9) / 2,
-          backgroundColor: '#FFEBF0',
+          backgroundColor: COLORS.strawberryPinkLight,
           bottom: -width * 0.3,
           left: -width * 0.3,
           opacity: 0.7,
@@ -214,12 +214,12 @@ export default function LoginScreen({
           {/* Brand Header (SplashScreen Reference) */}
           <View style={tw`items-center my-3`}>
             <Text style={tw`text-[28px] font-black tracking-tight text-center leading-[34px]`}>
-              <Text style={tw`text-[#111111]`}>Best </Text>
-              <Text style={[tw`text-[#F5B700]`, yellowShadowStyle]}>
+              <Text style={tw`text-chocolateBrown`}>Best </Text>
+              <Text style={[tw`text-butterYellow`, yellowShadowStyle]}>
                 Cream{' '}
               </Text>
-              <Text style={tw`text-[#111111]`}>And </Text>
-              <Text style={[tw`text-[#F5B700]`, yellowShadowStyle]}>
+              <Text style={tw`text-chocolateBrown`}>And </Text>
+              <Text style={[tw`text-butterYellow`, yellowShadowStyle]}>
                 Pancakes
               </Text>
             </Text>
@@ -232,7 +232,7 @@ export default function LoginScreen({
           </View>
 
           {/* Minimal Login Card */}
-          <View style={tw`w-full bg-white rounded-3xl p-5 border border-[#F3E5D4] shadow-md`}>
+          <View style={tw`w-full bg-white rounded-3xl p-5 border border-borderSubtle shadow-md`}>
             <Text style={tw`text-xl font-black text-[#111111] text-center mb-5`}>
               {t('logIn')}
             </Text>
@@ -273,12 +273,12 @@ export default function LoginScreen({
                       </Text>
                       <View
                         style={[
-                          tw`flex-row items-center bg-[#FFF9EF] border rounded-2xl px-3.5`,
+                          tw`flex-row items-center bg-surfaceSecondary border rounded-2xl px-3.5`,
                           touched.email && errors.email
                             ? tw`border-red-400`
                             : isEmailValid
                             ? tw`border-emerald-400`
-                            : tw`border-[#F3E5D4]`,
+                            : tw`border-borderSubtle`,
                         ]}
                       >
                         <Ionicons name="mail-outline" size={18} color={COLORS.chocolateBrownMuted} />
@@ -312,12 +312,12 @@ export default function LoginScreen({
                       </Text>
                       <View
                         style={[
-                          tw`flex-row items-center bg-[#FFF9EF] border rounded-2xl px-3.5`,
+                          tw`flex-row items-center bg-surfaceSecondary border rounded-2xl px-3.5`,
                           touched.password && errors.password
                             ? tw`border-red-400`
                             : isPasswordValid
                             ? tw`border-emerald-400`
-                            : tw`border-[#F3E5D4]`,
+                            : tw`border-borderSubtle`,
                         ]}
                       >
                         <Ionicons name="lock-closed-outline" size={18} color={COLORS.chocolateBrownMuted} />
@@ -356,14 +356,14 @@ export default function LoginScreen({
                         setForgotModalVisible(true);
                       }}
                     >
-                      <Text style={tw`text-xs font-extrabold text-[#D99B00]`}>
+                      <Text style={tw`text-xs font-extrabold text-mapleGold`}>
                         {t('forgotPassword')}
                       </Text>
                     </TouchableOpacity>
 
                     <Animated.View style={{ transform: [{ scale: btnScale }] }}>
                       <TouchableOpacity
-                        style={tw`w-full py-3.5 rounded-2xl bg-[#111111] items-center justify-center shadow-sm`}
+                        style={tw`w-full py-3.5 rounded-2xl bg-chocolateBrown items-center justify-center shadow-sm`}
                         onPress={() => handleSubmit()}
                         onPressIn={() => animatePress(0.97)}
                         onPressOut={() => animatePress(1)}
@@ -389,7 +389,7 @@ export default function LoginScreen({
                 {t('dontHaveAccount')}{' '}
               </Text>
               <TouchableOpacity onPress={onGoToSignUp} activeOpacity={0.7}>
-                <Text style={tw`text-xs font-black text-[#D99B00]`}>
+                <Text style={tw`text-xs font-black text-strawberryPink`}>
                   {t('createAccount')}
                 </Text>
               </TouchableOpacity>
@@ -439,7 +439,7 @@ export default function LoginScreen({
             ) : null}
 
             <TextInput
-              style={tw`bg-[#FFF9EF] border border-[#F3E5D4] rounded-2xl px-4 py-3 text-sm font-semibold text-chocolateBrown mb-4`}
+              style={tw`bg-surfaceSecondary border border-borderSubtle rounded-2xl px-4 py-3 text-sm font-semibold text-chocolateBrown mb-4`}
               placeholder="your@email.com"
               placeholderTextColor={COLORS.chocolateBrownMuted}
               value={forgotEmail}

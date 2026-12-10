@@ -773,11 +773,11 @@ export default function ProductDetailsScreen({
             disabled={!product.inStock}
             activeOpacity={0.85}
           >
-            <Ionicons name="cart" size={20} color={product.inStock ? COLORS.chocolateBrown : '#888888'} />
+            <Ionicons name="cart" size={20} color={product.inStock ? COLORS.white : '#888888'} />
             <Text
               style={[
                 tw`text-sm font-black tracking-wide`,
-                product.inStock ? tw`text-chocolateBrown` : tw`text-gray-600`,
+                product.inStock ? tw`text-white` : tw`text-gray-600`,
               ]}
             >
               {product.inStock

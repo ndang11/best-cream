@@ -317,7 +317,7 @@ export default function AdminPortalPage() {
       <header className="bg-white border-b border-vanillaCreamDark px-6 py-4">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="p-2 rounded-xl border border-vanillaCreamDark hover:bg-creamBg">
+            <Link href="/" className="p-2 rounded-xl border border-vanillaCreamDark hover:bg-hoverSurface">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <h1 className="text-lg font-black">Best Cream Admin Portal</h1>
@@ -329,7 +329,7 @@ export default function AdminPortalPage() {
                 key={t}
                 onClick={() => setTab(t)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-black capitalize ${
-                  tab === t ? 'bg-[#111111] text-white' : 'bg-creamBg text-chocolateBrown'
+                  tab === t ? 'bg-chocolateBrown text-white' : 'bg-creamBg text-chocolateBrown hover:bg-hoverSurface'
                 }`}
               >
                 {t}
@@ -337,7 +337,7 @@ export default function AdminPortalPage() {
             ))}
             <button
               onClick={() => fetchData(token)}
-              className="p-2 rounded-xl border border-vanillaCreamDark"
+              className="p-2 rounded-xl border border-vanillaCreamDark hover:bg-hoverSurface"
               title="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />

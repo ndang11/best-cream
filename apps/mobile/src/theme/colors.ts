@@ -1,32 +1,39 @@
 export const COLORS = {
-  // Core Brand Colors
-  pageBg: '#FFF0F3',              // Bright, eye-catching strawberry gelato blush background
-  surfaceBright: '#FFF9FA',       // Ultra-bright surface
-  borderSubtle: '#FFE2E6',        // Soft pastel border that complements bright background
-  vanillaCream: '#FFFDF0',        // Warm vanilla accent
-  vanillaCreamDark: '#F7F2DE',    // Slightly deeper vanilla for borders/accents
-  strawberryPink: '#FF6584',      // Primary brand buttons & selected nav icon
-  strawberryPinkDark: '#E84E6E',  // Pressed state
-  strawberryPinkLight: '#FFEBF0', // Subtle pink pill/badge backgrounds
-  chocolateBrown: '#3E2723',      // Headings, button text, price labels
-  chocolateBrownLight: '#6D4C41', // Secondary text & subtitles
-  chocolateBrownMuted: '#9E857E', // Hint text & subtle borders
-  white: '#FFFFFF',               // Product cards & pure white surfaces
-  butterYellow: '#FFD166',        // Special offers badge
-  butterYellowLight: '#FFF6D9',   // Warm butter background
-  pistachioGreen: '#70C184',      // Available stock indicator
-  pistachioGreenLight: '#EAF7EE', // Stock badge background
+  // Core Brand Colors — Artisan Gelateria & Warm Griddle
+  pageBg: '#FCF8F3',              // Whipped Vanilla Milk screen canvas
+  surfaceBright: '#FFFFFF',       // Pure Milk elevated card & modal surface
+  surfaceSecondary: '#F6EFE6',    // Warm Waffle Batter input & pill fill
+  hoverSurface: '#EDE3D7',        // Soft Biscuit hover/pressed surface
+  borderSubtle: '#E6D9CC',        // Toasted Cone hairline border
+  vanillaCream: '#F6EFE6',        // Warm Waffle Batter accent fill
+  vanillaCreamDark: '#E6D9CC',    // Toasted Cone divider & border
+  strawberryPink: '#D93B62',      // Ripe Berry Gelato primary CTA (>=4.8:1 w/ white text)
+  strawberryPinkDark: '#B8284B',  // Raspberry Reduction pressed/hover state
+  strawberryPinkLight: '#FDECEF', // Strawberry Milk Foam pill/badge background
+  chocolateBrown: '#2B1B17',      // Dark Belgian Cocoa headings, prices & dark CTA
+  chocolateBrownDark: '#1C100D',  // Dark Espresso pressed/hover state
+  chocolateBrownLight: '#5C433B', // Milk Chocolate body text & descriptions
+  chocolateBrownMuted: '#8F756C', // Cinnamon Dust hint text & timestamps
+  white: '#FFFFFF',               // Product cards & light button labels
+  butterYellow: '#F5B82E',        // Warm Maple Butter badge background (high contrast w/ dark text)
+  butterYellowLight: '#FFF4DE',   // Melted Butter Cream banner/offer tint
+  mapleGold: '#D98A1C',           // Warm Maple Syrup icon & star accent
+  mapleGoldDark: '#BC7310',       // Caramelized Amber active/hover state
+  pistachioGreen: '#2E8B57',      // Fresh Pistachio live/in-stock indicator
+  pistachioGreenLight: '#EAF6EE', // Fresh Mint stock/success badge background
+  amberWarning: '#C97A16',        // Warm Amber pending/draft status
+  amberWarningLight: '#FFF5E5',   // Warm Amber tint
 
   // System & Shadows
-  cardShadow: 'rgba(62, 39, 35, 0.08)',
-  glowShadow: 'rgba(255, 101, 132, 0.25)',
+  cardShadow: 'rgba(43, 27, 23, 0.08)',
+  glowShadow: 'rgba(217, 59, 98, 0.24)',
 
   // Validation / System states
-  errorRed: '#E53935',          // Input validation error
-  errorRedLight: '#FFF5F5',     // Error input background
-  errorRedBorder: '#FFAAA6',    // Error border (softer)
-  outOfStockBg: '#FFEAEA',      // Out-of-stock badge background
-  outOfStockText: '#D32F2F',    // Out-of-stock text color
+  errorRed: '#C83232',            // Cherry Reduction error
+  errorRedLight: '#FDECEC',       // Soft error input background
+  errorRedBorder: '#F5B7B7',      // Soft error border
+  outOfStockBg: '#FDECEC',        // Out-of-stock badge background
+  outOfStockText: '#9E1F1F',      // Out-of-stock text color
 } as const;
 
 export type ColorKey = keyof typeof COLORS;

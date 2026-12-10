@@ -180,7 +180,7 @@ export default function WelcomeScreen({ onGoToLogin, onGoToSignUp, onGoToAdminLo
             onPress={onGoToSignUp}
             activeOpacity={0.85}
           >
-            <Text style={tw`text-base font-extrabold text-chocolateBrown tracking-wide`}>
+            <Text style={tw`text-base font-extrabold text-white tracking-wide`}>
               {t('createAccountBtn')}
             </Text>
           </TouchableOpacity>

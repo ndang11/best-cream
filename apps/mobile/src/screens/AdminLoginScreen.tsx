@@ -311,15 +311,15 @@ export default function AdminLoginScreen({
                     >
                       {isSubmitting ? (
                         <>
-                          <ActivityIndicator size="small" color={COLORS.chocolateBrown} />
-                          <Text style={tw`text-base font-black text-chocolateBrown`}>
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                          <Text style={tw`text-base font-black text-white`}>
                             {t('authenticatingAdmin')}
                           </Text>
                         </>
                       ) : (
                         <>
-                          <Ionicons name="shield-checkmark" size={18} color={COLORS.chocolateBrown} />
-                          <Text style={tw`text-base font-black text-chocolateBrown tracking-wide`}>
+                          <Ionicons name="shield-checkmark" size={18} color={COLORS.white} />
+                          <Text style={tw`text-base font-black text-white tracking-wide`}>
                             {t('accessAdminDashboard')}
                           </Text>
                         </>

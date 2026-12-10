@@ -1082,7 +1082,7 @@ export default function DashboardScreen({
           tw`bg-white border-b border-borderSubtle px-5 pb-3.5`,
           {
             paddingTop: topInset,
-            shadowColor: '#3E2723',
+            shadowColor: COLORS.chocolateBrown,
             shadowOffset: { width: 0, height: 2 },
             shadowOpacity: 0.05,
             shadowRadius: 8,
@@ -1185,7 +1185,7 @@ export default function DashboardScreen({
           style={[
             tw`mx-4 mt-3 bg-white rounded-3xl px-4 py-3.5 border border-borderSubtle`,
             {
-              shadowColor: '#3E2723',
+              shadowColor: COLORS.chocolateBrown,
               shadowOffset: { width: 0, height: 3 },
               shadowOpacity: 0.05,
               shadowRadius: 10,
@@ -2888,7 +2888,7 @@ export default function DashboardScreen({
             tw`absolute left-4 right-4 bg-chocolateBrown rounded-2xl p-3 flex-row items-center justify-between`,
             {
               bottom: 88,
-              shadowColor: '#3E2723',
+              shadowColor: COLORS.chocolateBrown,
               shadowOffset: { width: 0, height: 8 },
               shadowOpacity: 0.2,
               shadowRadius: 14,
@@ -2925,7 +2925,7 @@ export default function DashboardScreen({
         style={[
           tw`absolute bottom-3 left-4 right-4 bg-white rounded-3xl border border-borderSubtle px-2 py-2 flex-row items-center justify-between`,
           {
-            shadowColor: '#3E2723',
+            shadowColor: COLORS.chocolateBrown,
             shadowOffset: { width: 0, height: 6 },
             shadowOpacity: 0.1,
             shadowRadius: 16,
@@ -3444,13 +3444,13 @@ export default function DashboardScreen({
                     activeOpacity={0.85}
                   >
                     {placingOrder ? (
-                      <ActivityIndicator size="small" color={COLORS.chocolateBrown} />
+                      <ActivityIndicator size="small" color={COLORS.white} />
                     ) : (
                       <>
-                        <Text style={tw`text-sm font-black text-chocolateBrown`}>
+                        <Text style={tw`text-sm font-black text-white`}>
                           Pay {(totalCartPrice + cartDeliveryFee).toLocaleString()} XAF via {paymentMethod === 'mtn-momo' ? 'MTN MoMo' : 'Orange Money'}
                         </Text>
-                        <Ionicons name="lock-closed" size={16} color={COLORS.chocolateBrown} />
+                        <Ionicons name="lock-closed" size={16} color={COLORS.white} />
                       </>
                     )}
                   </TouchableOpacity>
@@ -3638,7 +3638,7 @@ export default function DashboardScreen({
                 onPress={() => setIsLocationModalVisible(false)}
                 activeOpacity={0.85}
               >
-                <Text style={tw`text-sm font-black text-chocolateBrown`}>
+                <Text style={tw`text-sm font-black text-white`}>
                   {locationResult ? 'Confirm Delivery Location ✅' : 'Done'}
                 </Text>
               </TouchableOpacity>
