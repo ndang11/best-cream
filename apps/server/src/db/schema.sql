@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS available_flavors JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS notes TEXT;
+
 -- 3. Enable Row Level Security (RLS)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
@@ -106,6 +109,10 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
 
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS original_price NUMERIC;
 ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS discount_percent NUMERIC;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS is_special_offer BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.menu_items ADD COLUMN IF NOT EXISTS offer_tag TEXT;
 
 -- 9. Product Reviews table
 CREATE TABLE IF NOT EXISTS public.product_reviews (
@@ -148,6 +155,9 @@ CREATE TABLE IF NOT EXISTS public.daily_menus (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS available_flavors JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS notes TEXT;
+
 -- 13. Orders table
 CREATE TABLE IF NOT EXISTS public.orders (
   id TEXT PRIMARY KEY,
@@ -172,6 +182,9 @@ CREATE TABLE IF NOT EXISTS public.orders (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS available_flavors JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.daily_menus ADD COLUMN IF NOT EXISTS notes TEXT;
 
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS customer_email TEXT;
 

@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import http from 'http';
+import fs from 'fs';
+import path from 'path';
 import express, { Request, Response } from 'express';
 import { Server as SocketIOServer } from 'socket.io';
 import { createClient } from '@supabase/supabase-js';
@@ -148,12 +150,89 @@ app.use(cors());
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
-// ─── Live Stores (populated strictly from Supabase & runtime transactions) ──────
+// ─── Live Stores (populated from disk cache + Supabase & runtime transactions) ──
 const menuItems: MenuItem[] = [];
 const users: User[] = [];
 const liveToppings: ProductTopping[] = [];
 const liveFavorites = new Map<string, Set<string>>();
 const liveReviews: ProductReview[] = [];
+const dailyMenus: DailyMenu[] = [];
+
+const dirtyMenuItemIds = new Set<string>();
+const deletedMenuItemIds = new Set<string>();
+const dirtyDailyMenuIds = new Set<string>();
+const deletedDailyMenuIds = new Set<string>();
+
+function getCatalogStorePath(): string | null {
+  if (process.env.BEST_CREAM_STORE_PATH) {
+    return path.resolve(process.env.BEST_CREAM_STORE_PATH);
+  }
+  if (process.env.NODE_ENV === 'test') return null;
+  return path.resolve(__dirname, '../data/catalog-store.json');
+}
+
+function persistCatalogStore(): void {
+  const storePath = getCatalogStorePath();
+  if (!storePath) return;
+  try {
+    fs.mkdirSync(path.dirname(storePath), { recursive: true });
+    const payload = JSON.stringify(
+      {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        menuItems,
+        dailyMenus,
+        dirtyMenuItemIds: Array.from(dirtyMenuItemIds),
+        deletedMenuItemIds: Array.from(deletedMenuItemIds),
+        dirtyDailyMenuIds: Array.from(dirtyDailyMenuIds),
+        deletedDailyMenuIds: Array.from(deletedDailyMenuIds),
+      },
+      null,
+      2
+    );
+    const tmpPath = `${storePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, payload, 'utf8');
+    fs.renameSync(tmpPath, storePath);
+  } catch (err: any) {
+    console.warn('[Persistence] Failed writing catalog store:', err?.message || err);
+  }
+}
+
+function loadCatalogStore(): void {
+  const storePath = getCatalogStorePath();
+  if (!storePath || !fs.existsSync(storePath)) return;
+  try {
+    const raw = fs.readFileSync(storePath, 'utf8');
+    if (!raw.trim()) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed.menuItems)) {
+      menuItems.splice(0, menuItems.length, ...parsed.menuItems);
+    }
+    if (Array.isArray(parsed.dailyMenus)) {
+      dailyMenus.splice(0, dailyMenus.length, ...parsed.dailyMenus);
+    }
+    dirtyMenuItemIds.clear();
+    if (Array.isArray(parsed.dirtyMenuItemIds)) {
+      parsed.dirtyMenuItemIds.forEach((id: unknown) => typeof id === 'string' && dirtyMenuItemIds.add(id));
+    }
+    deletedMenuItemIds.clear();
+    if (Array.isArray(parsed.deletedMenuItemIds)) {
+      parsed.deletedMenuItemIds.forEach((id: unknown) => typeof id === 'string' && deletedMenuItemIds.add(id));
+    }
+    dirtyDailyMenuIds.clear();
+    if (Array.isArray(parsed.dirtyDailyMenuIds)) {
+      parsed.dirtyDailyMenuIds.forEach((id: unknown) => typeof id === 'string' && dirtyDailyMenuIds.add(id));
+    }
+    deletedDailyMenuIds.clear();
+    if (Array.isArray(parsed.deletedDailyMenuIds)) {
+      parsed.deletedDailyMenuIds.forEach((id: unknown) => typeof id === 'string' && deletedDailyMenuIds.add(id));
+    }
+  } catch (err: any) {
+    console.warn('[Persistence] Failed loading catalog store:', err?.message || err);
+  }
+}
+
+loadCatalogStore();
 
 interface UserProfileData {
   email: string;
@@ -191,33 +270,120 @@ const mapSupabaseMenuItem = (row: any): MenuItem => ({
   isArchived: row.is_archived ?? false,
 });
 
-const upsertMenuItemToSupabase = async (item: MenuItem): Promise<void> => {
-  const basePayload = {
+const upsertMenuItemToSupabase = async (item: MenuItem): Promise<boolean> => {
+  const corePayload = {
     id: item.id,
     name: item.name,
     category: item.category,
     flavor: item.flavor,
-    description: item.description,
+    description: item.description ?? null,
     price: item.price,
     in_stock: item.inStock,
+    rating: item.rating ?? 5.0,
+    image_url: item.imageUrl ?? null,
+    is_special_offer: item.isSpecialOffer ?? false,
+    offer_tag: item.offerTag ?? null,
+  };
+  const midPayload = {
+    ...corePayload,
     is_active: item.isActive ?? true,
     is_archived: item.isArchived ?? false,
-    rating: item.rating,
-    image_url: item.imageUrl,
-    is_special_offer: item.isSpecialOffer ?? false,
-    offer_tag: item.offerTag,
   };
+  const fullPayload = {
+    ...midPayload,
+    original_price: item.originalPrice ?? null,
+    discount_percent: item.discountPercent ?? null,
+  };
+
+  let persisted = false;
   try {
-    const { error } = await supabase.from('menu_items').upsert({
-      ...basePayload,
-      original_price: item.originalPrice ?? null,
-      discount_percent: item.discountPercent ?? null,
-    });
-    if (error && /original_price|discount_percent|column/i.test(error.message || '')) {
-      await supabase.from('menu_items').upsert(basePayload);
+    let { error } = await supabase.from('menu_items').upsert(fullPayload);
+    if (error && /column|schema cache/i.test(error.message || '')) {
+      ({ error } = await supabase.from('menu_items').upsert(midPayload));
+    }
+    if (error && /column|schema cache/i.test(error.message || '')) {
+      ({ error } = await supabase.from('menu_items').upsert(corePayload));
+    }
+    if (!error) {
+      persisted = true;
+    } else {
+      console.warn(`[Persistence] Supabase menu_items upsert warning (${item.id}):`, error.message);
+    }
+  } catch (err: any) {
+    console.warn(`[Persistence] Supabase menu_items upsert error (${item.id}):`, err?.message || err);
+  }
+
+  if (persisted) {
+    dirtyMenuItemIds.delete(item.id);
+    deletedMenuItemIds.delete(item.id);
+  } else {
+    dirtyMenuItemIds.add(item.id);
+    deletedMenuItemIds.delete(item.id);
+  }
+  persistCatalogStore();
+  return persisted;
+};
+
+const deleteMenuItemFromSupabase = async (itemId: string): Promise<boolean> => {
+  let deletedRemotely = false;
+  try {
+    const { error } = await supabase.from('menu_items').delete().eq('id', itemId);
+    if (!error) {
+      deletedRemotely = true;
+    } else {
+      console.warn(`[Persistence] Supabase menu_items delete warning (${itemId}):`, error.message);
+    }
+  } catch (err: any) {
+    console.warn(`[Persistence] Supabase menu_items delete error (${itemId}):`, err?.message || err);
+  }
+  dirtyMenuItemIds.delete(itemId);
+  if (deletedRemotely) deletedMenuItemIds.delete(itemId);
+  else deletedMenuItemIds.add(itemId);
+  persistCatalogStore();
+  return deletedRemotely;
+};
+
+const syncMenuItemsFromSupabase = async (): Promise<void> => {
+  // Replay pending local deletions & mutations first so Supabase catches up when back online
+  for (const id of Array.from(deletedMenuItemIds)) {
+    try {
+      const { error } = await supabase.from('menu_items').delete().eq('id', id);
+      if (!error) deletedMenuItemIds.delete(id);
+    } catch {
+      break;
+    }
+  }
+  for (const id of Array.from(dirtyMenuItemIds)) {
+    const localItem = menuItems.find((m) => m.id === id);
+    if (localItem) {
+      await upsertMenuItemToSupabase(localItem);
+    } else {
+      dirtyMenuItemIds.delete(id);
+    }
+  }
+
+  try {
+    const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
+    if (!error && Array.isArray(supaMenu)) {
+      const mergedById = new Map<string, MenuItem>();
+      for (const row of supaMenu) {
+        const mapped = mapSupabaseMenuItem(row);
+        if (!deletedMenuItemIds.has(mapped.id)) {
+          mergedById.set(mapped.id, mapped);
+        }
+      }
+      // Never lose unsynced local additions/updates when Supabase upsert failed or lagged
+      for (const id of dirtyMenuItemIds) {
+        const localItem = menuItems.find((m) => m.id === id);
+        if (localItem) mergedById.set(localItem.id, localItem);
+      }
+      if (supaMenu.length > 0 || menuItems.length === 0 || dirtyMenuItemIds.size > 0) {
+        menuItems.splice(0, menuItems.length, ...Array.from(mergedById.values()));
+        persistCatalogStore();
+      }
     }
   } catch {
-    // Graceful offline/test fallback
+    // Graceful offline/test fallback to runtime & disk menuItems
   }
 };
 
@@ -421,14 +587,7 @@ const requireStaffOrAbove = async (req: Request, res: Response, next: () => void
 };
 
 app.get('/api/menu', async (_req: Request, res: Response<ApiResponse<MenuItem[]>>) => {
-  try {
-    const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
-    if (!error && Array.isArray(supaMenu)) {
-      menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
-    }
-  } catch {
-    // Graceful offline/test fallback to runtime menuItems
-  }
+  await syncMenuItemsFromSupabase();
   res.json({
     success: true,
     data: menuItems,
@@ -578,13 +737,13 @@ app.post('/api/favorites/toggle', async (req: Request, res: Response) => {
     isFavorite = false;
     try {
       await supabase.from('favorites').delete().eq('user_email', cleanEmail).eq('product_id', pid);
-    } catch {}
+    } catch { }
   } else {
     set.add(pid);
     isFavorite = true;
     try {
       await supabase.from('favorites').upsert({ user_email: cleanEmail, product_id: pid });
-    } catch {}
+    } catch { }
   }
 
   const list = Array.from(set);
@@ -662,7 +821,7 @@ app.delete('/api/reviews/:id', requireAdmin, async (req: Request, res: Response)
   const removed = liveReviews.splice(idx, 1)[0];
   try {
     await supabase.from('product_reviews').delete().eq('id', reviewId);
-  } catch {}
+  } catch { }
   recalcProductRating(removed.productId);
   res.json({
     success: true,
@@ -962,7 +1121,7 @@ app.put('/api/profile', async (req: Request, res: Response) => {
 
 // Create a new menu item (admin only)
 app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
-  const { name, category, flavor, description, price, originalPrice, discountPercent, imageUrl, rating, isSpecialOffer, offerTag, isActive, isArchived } = req.body;
+  const { name, category, flavor, description, price, originalPrice, discountPercent, imageUrl, rating, isSpecialOffer, offerTag, inStock, isActive, isArchived } = req.body;
   if (!name || !category || !flavor || price === undefined) {
     return res.status(400).json({
       success: false,
@@ -986,7 +1145,7 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
       discountPercent !== undefined && discountPercent !== null && discountPercent !== ''
         ? Number(discountPercent)
         : undefined,
-    inStock: true,
+    inStock: inStock !== undefined ? !!inStock : true,
     isActive: isActive !== undefined ? !!isActive : true,
     isArchived: isArchived !== undefined ? !!isArchived : false,
     imageUrl: imageUrl || undefined,
@@ -995,6 +1154,8 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
     offerTag: offerTag || undefined,
   };
   menuItems.push(newItem);
+  dirtyMenuItemIds.add(newItem.id);
+  persistCatalogStore();
   await upsertMenuItemToSupabase(newItem);
   io.emit('menu:updated', menuItems);
   res.json({
@@ -1009,12 +1170,7 @@ app.post('/api/menu', requireAdmin, async (req: Request, res: Response<ApiRespon
 app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Response<ApiResponse<MenuItem>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   if (!menuItems.some((m) => m.id === itemId)) {
-    try {
-      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
-      if (!error && Array.isArray(supaMenu)) {
-        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
-      }
-    } catch {}
+    await syncMenuItemsFromSupabase();
   }
   const item = menuItems.find((m) => m.id === itemId);
   if (!item) {
@@ -1057,6 +1213,8 @@ app.patch('/api/menu/:id', requireSalesOrAdmin, async (req: Request, res: Respon
   if (isSpecialOffer !== undefined) item.isSpecialOffer = !!isSpecialOffer;
   if (offerTag !== undefined) item.offerTag = offerTag || undefined;
 
+  dirtyMenuItemIds.add(item.id);
+  persistCatalogStore();
   await upsertMenuItemToSupabase(item);
   io.emit('menu:updated', menuItems);
 
@@ -1146,12 +1304,7 @@ app.post('/api/admin/upload-image', requireSalesOrAdmin, async (req: Request, re
 app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<ApiResponse<{ id: string }>>) => {
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   if (!menuItems.some((m) => m.id === itemId)) {
-    try {
-      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
-      if (!error && Array.isArray(supaMenu)) {
-        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
-      }
-    } catch {}
+    await syncMenuItemsFromSupabase();
   }
   const index = menuItems.findIndex((m) => m.id === itemId);
   if (index === -1) {
@@ -1163,11 +1316,10 @@ app.delete('/api/menu/:id', requireAdmin, async (req: Request, res: Response<Api
     });
   }
   menuItems.splice(index, 1);
-  try {
-    await supabase.from('menu_items').delete().eq('id', itemId);
-  } catch {
-    // Graceful fallback
-  }
+  deletedMenuItemIds.add(itemId);
+  dirtyMenuItemIds.delete(itemId);
+  persistCatalogStore();
+  await deleteMenuItemFromSupabase(itemId);
   io.emit('menu:updated', menuItems);
   res.json({
     success: true,
@@ -2043,10 +2195,8 @@ app.post('/api/auth/forgot-password', async (req: Request, res: Response) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-// DAILY MENU — in-memory store
+// DAILY MENU — disk-backed & Supabase-synced store
 // ══════════════════════════════════════════════════════════════════════════════
-
-const dailyMenus: DailyMenu[] = [];
 
 function todayStr(): string {
   const now = new Date();
@@ -2104,28 +2254,88 @@ function normalizeMenuItemOverrides(input: unknown): DailyMenuItemOverride[] {
   return Array.from(byId.values());
 }
 
-async function upsertDailyMenuToSupabase(menu: DailyMenu): Promise<void> {
+async function upsertDailyMenuToSupabase(menu: DailyMenu): Promise<boolean> {
+  const corePayload = {
+    id: menu.id,
+    date: menu.date,
+    title: menu.title,
+    is_published: menu.isPublished,
+    items: menu.items,
+  };
+  const fullPayload = {
+    ...corePayload,
+    available_flavors: menu.availableFlavors,
+    notes: menu.notes ?? '',
+    created_at: menu.createdAt,
+    updated_at: menu.updatedAt,
+  };
+
+  let persisted = false;
   try {
-    await supabase.from('daily_menus').upsert({
-      id: menu.id,
-      date: menu.date,
-      title: menu.title,
-      is_published: menu.isPublished,
-      items: menu.items,
-      available_flavors: menu.availableFlavors,
-      notes: menu.notes,
-      created_at: menu.createdAt,
-      updated_at: menu.updatedAt,
-    });
-  } catch {
-    // Graceful fallback when Supabase isn't configured
+    let { error } = await supabase.from('daily_menus').upsert(fullPayload);
+    if (error && /column|schema cache/i.test(error.message || '')) {
+      ({ error } = await supabase.from('daily_menus').upsert(corePayload));
+    }
+    if (!error) {
+      persisted = true;
+    } else {
+      console.warn(`[Persistence] Supabase daily_menus upsert warning (${menu.date}):`, error.message);
+    }
+  } catch (err: any) {
+    console.warn(`[Persistence] Supabase daily_menus upsert error (${menu.date}):`, err?.message || err);
   }
+
+  if (persisted) {
+    dirtyDailyMenuIds.delete(menu.id);
+    deletedDailyMenuIds.delete(menu.id);
+  } else {
+    dirtyDailyMenuIds.add(menu.id);
+    deletedDailyMenuIds.delete(menu.id);
+  }
+  persistCatalogStore();
+  return persisted;
+}
+
+async function deleteDailyMenuFromSupabase(menuId: string): Promise<boolean> {
+  let deletedRemotely = false;
+  try {
+    const { error } = await supabase.from('daily_menus').delete().eq('id', menuId);
+    if (!error) {
+      deletedRemotely = true;
+    } else {
+      console.warn(`[Persistence] Supabase daily_menus delete warning (${menuId}):`, error.message);
+    }
+  } catch (err: any) {
+    console.warn(`[Persistence] Supabase daily_menus delete error (${menuId}):`, err?.message || err);
+  }
+  dirtyDailyMenuIds.delete(menuId);
+  if (deletedRemotely) deletedDailyMenuIds.delete(menuId);
+  else deletedDailyMenuIds.add(menuId);
+  persistCatalogStore();
+  return deletedRemotely;
 }
 
 const syncDailyMenusFromSupabase = async () => {
+  for (const id of Array.from(deletedDailyMenuIds)) {
+    try {
+      const { error } = await supabase.from('daily_menus').delete().eq('id', id);
+      if (!error) deletedDailyMenuIds.delete(id);
+    } catch {
+      break;
+    }
+  }
+  for (const id of Array.from(dirtyDailyMenuIds)) {
+    const localMenu = dailyMenus.find((m) => m.id === id);
+    if (localMenu) {
+      await upsertDailyMenuToSupabase(localMenu);
+    } else {
+      dirtyDailyMenuIds.delete(id);
+    }
+  }
+
   try {
     const { data: supaMenus, error } = await supabase.from('daily_menus').select('*');
-    if (!error && supaMenus && supaMenus.length > 0) {
+    if (!error && Array.isArray(supaMenus) && supaMenus.length > 0) {
       supaMenus.forEach((row: any) => {
         const mapped: DailyMenu = {
           id: String(row.id),
@@ -2138,13 +2348,18 @@ const syncDailyMenusFromSupabase = async () => {
           createdAt: row.created_at || new Date().toISOString(),
           updatedAt: row.updated_at || new Date().toISOString(),
         };
+        if (deletedDailyMenuIds.has(mapped.id)) return;
         const idx = dailyMenus.findIndex((m) => m.id === mapped.id || m.date === mapped.date);
+        // Preserve local dirty menu if it hasn't synced up to Supabase yet
+        if (idx >= 0 && dirtyDailyMenuIds.has(dailyMenus[idx].id)) return;
+        if (dirtyDailyMenuIds.has(mapped.id)) return;
         if (idx >= 0) dailyMenus[idx] = mapped;
         else dailyMenus.push(mapped);
       });
+      persistCatalogStore();
     }
   } catch {
-    // Graceful fallback
+    // Graceful fallback to runtime & disk store
   }
 };
 
@@ -2183,6 +2398,8 @@ app.post('/api/admin/daily-menu', requireAdmin, async (req: Request, res: Respon
     dailyMenus.push(menu);
   }
 
+  dirtyDailyMenuIds.add(menu.id);
+  persistCatalogStore();
   await upsertDailyMenuToSupabase(menu);
   io.emit('daily-menu:updated', { action: 'saved', date: menu.date, isPublished: menu.isPublished, menu });
 
@@ -2215,6 +2432,8 @@ app.put('/api/admin/daily-menu/:id', requireAdmin, async (req: Request, res: Res
   };
 
   dailyMenus[idx] = updated;
+  dirtyDailyMenuIds.add(updated.id);
+  persistCatalogStore();
   await upsertDailyMenuToSupabase(updated);
   io.emit('daily-menu:updated', { action: 'saved', date: updated.date, isPublished: updated.isPublished, menu: updated });
 
@@ -2226,25 +2445,17 @@ app.delete('/api/admin/daily-menu/:id', requireAdmin, async (req: Request, res: 
   const idx = dailyMenus.findIndex((m) => m.id === req.params.id);
   if (idx < 0) return res.status(404).json({ success: false, message: 'Menu not found', timestamp: new Date().toISOString() });
   const removed = dailyMenus.splice(idx, 1)[0];
-  try {
-    await supabase.from('daily_menus').delete().eq('id', removed.id);
-  } catch {
-    // Graceful fallback
-  }
+  deletedDailyMenuIds.add(removed.id);
+  dirtyDailyMenuIds.delete(removed.id);
+  persistCatalogStore();
+  await deleteDailyMenuFromSupabase(removed.id);
   io.emit('daily-menu:updated', { action: 'deleted', date: removed.date, isPublished: false, menuId: removed.id });
   return res.json({ success: true, data: null, timestamp: new Date().toISOString() });
 });
 
 // GET /api/menu/daily — customer-facing: today's published menu with overrides applied
 app.get('/api/menu/daily', async (req: Request, res: Response) => {
-  if (menuItems.length === 0) {
-    try {
-      const { data: supaMenu, error } = await supabase.from('menu_items').select('*');
-      if (!error && Array.isArray(supaMenu)) {
-        menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
-      }
-    } catch {}
-  }
+  await syncMenuItemsFromSupabase();
   await syncDailyMenusFromSupabase();
   const requestedDate = isValidIsoDate(req.query.date) ? req.query.date.trim() : todayStr();
   const menu = dailyMenus.find((m) => m.date === requestedDate && m.isPublished);
@@ -2514,14 +2725,10 @@ app.put('/api/admin/settings', requireAdmin, async (req: Request, res: Response)
 
 // ══════════════════════════════════════════════════════════════════════════════
 async function hydrateLiveDataOnBoot() {
+  loadCatalogStore();
   try {
-    const [{ data: supaMenu }, { data: supaToppings }] = await Promise.all([
-      supabase.from('menu_items').select('*'),
-      supabase.from('toppings').select('*'),
-    ]);
-    if (Array.isArray(supaMenu)) {
-      menuItems.splice(0, menuItems.length, ...supaMenu.map(mapSupabaseMenuItem));
-    }
+    await syncMenuItemsFromSupabase();
+    const { data: supaToppings } = await supabase.from('toppings').select('*');
     if (Array.isArray(supaToppings)) {
       liveToppings.splice(
         0,
@@ -2550,4 +2757,4 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
-export { app, server, io };
+export { app, server, io, loadCatalogStore, persistCatalogStore, hydrateLiveDataOnBoot };

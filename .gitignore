@@ -60,6 +60,9 @@ GoogleService-Info.plist
 .kilo/
 .kilocode/
 
+# Server runtime persistence store
+apps/server/data/
+
 # Logs
 *.log
 npm-debug.log*

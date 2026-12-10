@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { server } from './index.js';
+import { server, loadCatalogStore } from './index.js';
 import { resolveOfferDetails } from '@best-cream/shared';
 
 let baseUrl = '';
@@ -419,5 +422,70 @@ test('End-to-end Customer-to-Admin flow: Menu -> Order -> Notifications -> Analy
   // Cleanup
   await fetch(`${baseUrl}/api/orders/${orderId}`, { method: 'DELETE', headers: adminHeaders });
   await fetch(`${baseUrl}/api/menu/${menuRes.data.id}`, { method: 'DELETE', headers: adminHeaders });
+});
+
+test('Added products and daily menus persist to local store file across reload', async () => {
+  const tmpStore = path.join(os.tmpdir(), `best-cream-test-store-${Date.now()}.json`);
+  process.env.BEST_CREAM_STORE_PATH = tmpStore;
+  const adminHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: 'Bearer bestcream-admin-session-token',
+  };
+
+  try {
+    const createProdRes: any = await (
+      await fetch(`${baseUrl}/api/menu`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: 'Persistent Matcha Tub',
+          category: 'ice-cream',
+          flavor: 'Matcha Cream',
+          price: 3000,
+          inStock: false,
+        }),
+      })
+    ).json();
+    assert.equal(createProdRes.success, true);
+    assert.equal(createProdRes.data.inStock, false);
+
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const createDmRes: any = await (
+      await fetch(`${baseUrl}/api/admin/daily-menu`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          date: today,
+          title: 'Persisted Daily Special',
+          isPublished: true,
+          availableFlavors: ['Matcha Cream', 'Roasted Almond'],
+          items: [{ menuItemId: createProdRes.data.id, isAvailable: true, dailyPrice: 2800 }],
+        }),
+      })
+    ).json();
+    assert.equal(createDmRes.success, true);
+
+    assert.equal(fs.existsSync(tmpStore), true);
+    const savedOnDisk = JSON.parse(fs.readFileSync(tmpStore, 'utf8'));
+    assert.ok(savedOnDisk.menuItems.some((m: any) => m.id === createProdRes.data.id));
+    assert.ok(savedOnDisk.dailyMenus.some((d: any) => d.id === createDmRes.data.id));
+
+    // Reload store from disk and verify endpoints serve persisted records
+    loadCatalogStore();
+    const menuAfterReload: any = await (await fetch(`${baseUrl}/api/menu`)).json();
+    assert.ok(menuAfterReload.data.some((m: any) => m.id === createProdRes.data.id));
+
+    const dailyAfterReload: any = await (await fetch(`${baseUrl}/api/menu/daily?date=${today}`)).json();
+    assert.equal(dailyAfterReload.data.menu.title, 'Persisted Daily Special');
+    assert.deepEqual(dailyAfterReload.data.menu.availableFlavors, ['Matcha Cream', 'Roasted Almond']);
+
+    // Cleanup persisted records
+    await fetch(`${baseUrl}/api/admin/daily-menu/${createDmRes.data.id}`, { method: 'DELETE', headers: adminHeaders });
+    await fetch(`${baseUrl}/api/menu/${createProdRes.data.id}`, { method: 'DELETE', headers: adminHeaders });
+  } finally {
+    delete process.env.BEST_CREAM_STORE_PATH;
+    if (fs.existsSync(tmpStore)) fs.unlinkSync(tmpStore);
+  }
 });
 

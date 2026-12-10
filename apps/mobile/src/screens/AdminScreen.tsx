@@ -2723,13 +2723,14 @@ export default function AdminScreen({ apiUrl, adminName, authToken, onLogout }: 
       });
       const json = await res.json();
 
-      if (json.success) {
-        // Update local state
-        if (id) {
-          setMenuItems((prev) => prev.map((m) => (m.id === id ? json.data : m)));
-        } else {
-          setMenuItems((prev) => [...prev, json.data]);
-        }
+      if (json.success && json.data) {
+        // Update local state cleanly without duplicating if Socket.IO menu:updated already arrived
+        const saved: MenuItem = json.data;
+        setMenuItems((prev) =>
+          prev.some((m) => m.id === saved.id)
+            ? prev.map((m) => (m.id === saved.id ? saved : m))
+            : [...prev, saved]
+        );
         Alert.alert('✅ Success', id ? t('adminProductSaved') : t('adminProductCreated'));
         closeEditModal();
       } else {
